@@ -18,6 +18,16 @@ final class Player: ObservableObject {
     @Published var shuffle = false
     @Published var repeatMode: RepeatMode = .off
     @Published var error: String?
+    /// Что сейчас играет: id подборки/плейлиста (для кнопки Play на её экране).
+    @Published private(set) var contextID: String?
+    /// Скорость для подкастов и книг.
+    @Published var spokenRate: Float = 1.0 {
+        didSet { applyRate() }
+    }
+
+    private var loadedTrack: Track?
+    private var pendingSeek: Double?
+    private var lastSavedAt: TimeInterval = 0
 
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
     var upNext: [Track] { queue.indices.contains(index + 1) ? Array(queue[(index + 1)...]) : [] }
@@ -38,6 +48,7 @@ final class Player: ObservableObject {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d }
+                if abs(self.currentTime - self.lastSavedAt) > 10 { self.persistPosition() }
             }
         }
         itemObservers.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
@@ -70,8 +81,10 @@ final class Player: ObservableObject {
     // MARK: Управление
 
     /// Запустить список с указанного трека.
-    func play(_ tracks: [Track], startAt start: Int = 0) {
+    func play(_ tracks: [Track], startAt start: Int = 0, context: String? = nil) {
+        let tracks = Library.shared.visible(tracks)
         guard !tracks.isEmpty else { return }
+        contextID = context
         var list = tracks
         var startIndex = min(max(start, 0), tracks.count - 1)
         if shuffle {
@@ -85,7 +98,43 @@ final class Player: ObservableObject {
         loadCurrent(autoplay: true)
     }
 
-    func play(_ track: Track) { play([track]) }
+    func play(_ track: Track) {
+        Library.shared.unhide(track)
+        play([track])
+    }
+
+    /// Скрыть текущий трек («Не показывать») и сразу перейти к следующему.
+    func hideCurrent() {
+        guard let t = current else { return }
+        Library.shared.hide(t)
+        queue.remove(at: index)
+        if queue.isEmpty {
+            player.replaceCurrentItem(with: nil)
+            index = 0
+            updateNowPlaying()
+            return
+        }
+        if index >= queue.count {
+            // Скрыли последний трек очереди: дописываем похожие или останавливаемся.
+            index = queue.count - 1
+            player.pause()
+            if AppSettings.shared.autoplaySimilar {
+                extendWithSimilar(seed: t, thenAdvance: true)
+            } else {
+                loadCurrent(autoplay: false)
+            }
+            return
+        }
+        loadCurrent(autoplay: true)
+    }
+
+    /// Запустить готовую станцию (первый трек — затравка).
+    func playStation(_ tracks: [Track], context: String) {
+        let wasShuffle = shuffle
+        shuffle = false
+        play(tracks, context: context)
+        shuffle = wasShuffle
+    }
 
     func playNext(_ t: Track) {
         if queue.isEmpty { play(t); return }
@@ -126,7 +175,28 @@ final class Player: ObservableObject {
         isPlaying ? player.pause() : player.play()
     }
 
-    func pause() { player.pause() }
+    func pause() {
+        player.pause()
+        persistPosition()
+    }
+
+    private func persistPosition() {
+        guard let t = loadedTrack, t.isSpoken, currentTime > 0 else { return }
+        lastSavedAt = currentTime
+        Library.shared.savePosition(currentTime, for: t, duration: duration)
+    }
+
+    private func applyRate() {
+        let r: Float = (current?.isSpoken ?? false) ? spokenRate : 1.0
+        player.defaultRate = r
+        if isPlaying { player.rate = r }
+    }
+
+    func cycleSpokenRate() {
+        let steps: [Float] = [1.0, 1.25, 1.5, 1.75, 2.0, 0.8]
+        let i = steps.firstIndex(of: spokenRate) ?? 0
+        spokenRate = steps[(i + 1) % steps.count]
+    }
     func resume() { if current != nil { player.play() } }
 
     func next(userInitiated: Bool = true) {
@@ -159,6 +229,11 @@ final class Player: ObservableObject {
         updateNowPlaying()
     }
 
+    func skip(by seconds: TimeInterval) {
+        let target = max(0, min(currentTime + seconds, max(duration - 1, 0)))
+        seek(to: target)
+    }
+
     func cycleRepeat() {
         switch repeatMode {
         case .off: repeatMode = .all
@@ -172,7 +247,7 @@ final class Player: ObservableObject {
         autoplayTask?.cancel()
         autoplayTask = Task {
             let existing = Set(queue.map(\.id))
-            let more = await Catalog.similar(to: seed).filter { !existing.contains($0.id) }.prefix(15)
+            let more = await Catalog.similar(to: seed).filter { !existing.contains($0.id) && !Library.shared.isHidden($0) }.prefix(15)
             guard !Task.isCancelled else { return }
             if more.isEmpty {
                 if thenAdvance { player.pause(); seek(to: 0) }
@@ -197,9 +272,14 @@ final class Player: ObservableObject {
             error = "Файл «\(track.title)» не найден"
             return
         }
+        persistPosition()
         error = nil
         currentTime = 0
+        lastSavedAt = 0
         duration = track.duration
+        loadedTrack = track
+        let resume = track.isSpoken ? Library.shared.position(for: track) : 0
+        pendingSeek = resume > 15 ? resume : nil
         let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 30
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
@@ -208,9 +288,15 @@ final class Player: ObservableObject {
         }
         let statusObs = item.observe(\.status, options: [.new]) { [weak self] it, _ in
             let failed = it.status == .failed
+            let ready = it.status == .readyToPlay
             let msg = it.error?.localizedDescription
             Task { @MainActor in
-                guard failed, let self else { return }
+                guard let self else { return }
+                if ready, let s = self.pendingSeek {
+                    self.pendingSeek = nil
+                    self.seek(to: s)
+                }
+                guard failed else { return }
                 self.error = "Не удалось воспроизвести: \(msg ?? "ошибка потока")"
                 // Пропускаем битый трек, чтобы музыка не останавливалась.
                 if self.index + 1 < self.queue.count { self.next() }
@@ -218,13 +304,14 @@ final class Player: ObservableObject {
         }
         itemObservers = Array(itemObservers.prefix(1)) + [statusObs]
         player.replaceCurrentItem(with: item)
+        applyRate()
         if autoplay { player.play() }
         Library.shared.markPlayed(track)
         updateNowPlaying()
         loadArtwork(for: track)
 
         // Радио: заранее подгружаем похожие, когда в очереди остался последний трек.
-        if AppSettings.shared.autoplaySimilar, repeatMode == .off, index == queue.count - 1 {
+        if AppSettings.shared.autoplaySimilar, repeatMode == .off, !track.isSpoken, index == queue.count - 1 {
             extendWithSimilar(seed: track)
         }
     }
@@ -258,6 +345,10 @@ final class Player: ObservableObject {
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]
         if let album = t.album { info[MPMediaItemPropertyAlbumTitle] = album }
+        if t.isLive {
+            info[MPNowPlayingInfoPropertyIsLiveStream] = true
+            info[MPMediaItemPropertyPlaybackDuration] = nil
+        }
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }

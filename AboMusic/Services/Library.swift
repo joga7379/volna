@@ -17,6 +17,8 @@ final class Library: ObservableObject {
         var favorites: [String]
         var recents: [String]
         var playlists: [Playlist]
+        var hidden: [String]?
+        var positions: [String: Double]?
     }
 
     /// Все треки, которые хоть раз попали в медиатеку (по id).
@@ -24,6 +26,10 @@ final class Library: ObservableObject {
     @Published private(set) var favorites: [String] = []
     @Published private(set) var recents: [String] = []
     @Published private(set) var playlists: [Playlist] = []
+    /// Треки, которые пользователь скрыл («Не показывать»): не попадают в миксы и радио.
+    @Published private(set) var hidden: Set<String> = []
+    /// Где остановился в подкастах и аудиокнигах (id → секунды).
+    private(set) var positions: [String: Double] = [:]
     /// Прогресс загрузок: id трека → 0...1.
     @Published private(set) var downloads: [String: Double] = [:]
     @Published var lastError: String?
@@ -63,7 +69,7 @@ final class Library: ObservableObject {
 
     // MARK: Изменения
 
-    private func remember(_ t: Track) {
+    func remember(_ t: Track) {
         if let existing = tracks[t.id], existing.localFileName != nil, t.localFileName == nil {
             var merged = t
             merged.localFileName = existing.localFileName
@@ -91,7 +97,7 @@ final class Library: ObservableObject {
 
     @discardableResult
     func createPlaylist(_ name: String, tracks list: [Track] = []) -> Playlist {
-        list.forEach(remember)
+        for t in list { remember(t) }
         let p = Playlist(name: name, trackIDs: list.map(\.id))
         playlists.insert(p, at: 0)
         save()
@@ -114,6 +120,102 @@ final class Library: ObservableObject {
     func deletePlaylist(_ id: UUID) {
         playlists.removeAll { $0.id == id }
         save()
+    }
+
+    func renamePlaylist(_ id: UUID, to name: String) {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
+        playlists[i].name = name
+        save()
+    }
+
+    func movePlaylistTracks(_ id: UUID, from: IndexSet, to: Int) {
+        guard let i = playlists.firstIndex(where: { $0.id == id }) else { return }
+        playlists[i].trackIDs.move(fromOffsets: from, toOffset: to)
+        save()
+    }
+
+    func removeTracks(_ ids: Set<String>, from playlistID: UUID) {
+        guard let i = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        playlists[i].trackIDs.removeAll { ids.contains($0) }
+        save()
+    }
+
+    func add(_ list: [Track], to playlistID: UUID) {
+        guard let i = playlists.firstIndex(where: { $0.id == playlistID }) else { return }
+        for t in list {
+            remember(t)
+            if !playlists[i].trackIDs.contains(t.id) { playlists[i].trackIDs.append(t.id) }
+        }
+        save()
+    }
+
+    func remember(_ list: [Track]) {
+        for t in list { remember(t) }
+        save()
+    }
+
+    // MARK: Позиции прослушивания
+
+    func position(for t: Track) -> Double { positions[t.id] ?? 0 }
+
+    /// Сохраняем позицию; дослушанное (последние 30 секунд) сбрасываем.
+    func savePosition(_ seconds: Double, for t: Track, duration: Double) {
+        guard t.isSpoken else { return }
+        if duration > 0, seconds > duration - 30 { positions[t.id] = nil } else { positions[t.id] = seconds }
+        save()
+    }
+
+    /// Подкасты и книги, которые начаты, но не дослушаны.
+    var inProgress: [Track] {
+        recentTracks.filter { $0.isSpoken && (positions[$0.id] ?? 0) > 15 }
+    }
+
+    // MARK: Скрытые
+
+    func isHidden(_ t: Track) -> Bool { hidden.contains(t.id) }
+
+    func hide(_ t: Track) {
+        hidden.insert(t.id)
+        save()
+    }
+
+    func unhide(_ t: Track) {
+        hidden.remove(t.id)
+        save()
+    }
+
+    func visible(_ list: [Track]) -> [Track] { list.filter { !hidden.contains($0.id) } }
+
+    // MARK: Вкусы (для миксов и станций)
+
+    /// Жанры по убыванию частоты в избранном (вес 3) и истории (вес 1).
+    var topGenres: [String] {
+        var score: [String: Int] = [:]
+        for t in favoriteTracks where !t.isSpoken && !t.isLive { if let g = t.genre, !g.isEmpty { score[g, default: 0] += 3 } }
+        for t in recentTracks.prefix(100) where !t.isSpoken && !t.isLive { if let g = t.genre, !g.isEmpty { score[g, default: 0] += 1 } }
+        return score.sorted { $0.value > $1.value }.map(\.key)
+    }
+
+    struct ArtistSeed: Identifiable {
+        let name: String
+        let seed: Track
+        var id: String { name }
+    }
+
+    /// Артисты, которых слушают чаще всего, с примером трека для запуска станции.
+    var topArtists: [ArtistSeed] {
+        var score: [String: Int] = [:]
+        var seed: [String: Track] = [:]
+        for t in favoriteTracks where !t.isSpoken && !t.isLive {
+            score[t.artist, default: 0] += 3
+            if seed[t.artist] == nil { seed[t.artist] = t }
+        }
+        for t in recentTracks.prefix(100) where !t.isSpoken && !t.isLive {
+            score[t.artist, default: 0] += 1
+            if seed[t.artist] == nil { seed[t.artist] = t }
+        }
+        let ranked = score.sorted { $0.value > $1.value }.map { $0.key }
+        return ranked.compactMap { name in seed[name].map { ArtistSeed(name: name, seed: $0) } }
     }
 
     // MARK: Офлайн
@@ -244,10 +346,12 @@ final class Library: ObservableObject {
         favorites = s.favorites
         recents = s.recents
         playlists = s.playlists
+        hidden = Set(s.hidden ?? [])
+        positions = s.positions ?? [:]
     }
 
     private func save() {
-        let s = Snapshot(tracks: tracks, favorites: favorites, recents: recents, playlists: playlists)
+        let s = Snapshot(tracks: tracks, favorites: favorites, recents: recents, playlists: playlists, hidden: Array(hidden), positions: positions)
         if let data = try? JSONEncoder().encode(s) {
             try? data.write(to: stateURL, options: .atomic)
         }

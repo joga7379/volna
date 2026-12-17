@@ -151,6 +151,10 @@ struct JamendoClient {
         return try await list(makeURL("tracks/", q))
     }
 
+    func newReleases(limit: Int = 30) async throws -> [Track] {
+        try await list(makeURL("tracks/", ["limit": "\(limit)", "order": "releasedate_desc", "boost": "popularity_month"]))
+    }
+
     func similar(to sourceID: String, limit: Int = 20) async throws -> [Track] {
         try await list(makeURL("tracks/similar/", ["id": sourceID, "limit": "\(limit)"]))
     }
@@ -201,6 +205,9 @@ struct JamendoClient {
 enum Catalog {
     static var audius: AudiusClient { AudiusClient(apiKey: AppSettings.shared.audiusAPIKey) }
     static var jamendo: JamendoClient { JamendoClient(clientID: AppSettings.shared.effectiveJamendoClientID) }
+    static let radio = RadioClient()
+    static let podcasts = PodcastClient()
+    static let books = LibriVoxClient()
 
     /// Ищет параллельно в Audius и Jamendo, смешивает результаты.
     /// Ошибка одного источника не ломает выдачу другого.
@@ -219,7 +226,7 @@ enum Catalog {
             case .failure(let e): errors.append("\(name): \(e.localizedDescription)")
             }
         }
-        return (interleave(lists), errors)
+        return (Library.shared.visible(interleave(lists)), errors)
     }
 
     /// Похожие треки: для Jamendo — родной /tracks/similar, для Audius — тренды того же жанра.
@@ -230,12 +237,69 @@ enum Catalog {
         case .audius:
             let list = (try? await audius.trending(genre: track.genre, time: "month")) ?? []
             return list.filter { $0.id != track.id }.shuffled()
+        case .radio:
+            return (try? await radio.byTag(track.genre ?? "music")) ?? []
+        case .podcast, .audiobook:
+            return []
         case .local:
             if let genre = track.genre {
                 return (try? await jamendo.popular(tags: genre.lowercased())) ?? []
             }
             return (try? await audius.trending()) ?? []
         }
+    }
+
+    /// Перевод жанра Audius в тег Jamendo.
+    static func jamendoTag(for genre: String) -> String {
+        let g = genre.lowercased()
+        if g.contains("hip") || g.contains("rap") || g.contains("trap") { return "hiphop" }
+        if g.contains("lo-fi") || g.contains("lofi") { return "lounge" }
+        if g.contains("r&b") || g.contains("soul") { return "rnb" }
+        if g.contains("house") || g.contains("techno") || g.contains("electronic") || g.contains("dubstep") { return "electronic" }
+        if g.contains("ambient") { return "ambient" }
+        if g.contains("rock") || g.contains("alternative") { return "rock" }
+        if g.contains("pop") { return "pop" }
+        if g.contains("jazz") { return "jazz" }
+        if g.contains("classical") { return "classical" }
+        return g.replacingOccurrences(of: " ", with: "")
+    }
+
+    /// «Радар новинок»: свежие релизы Jamendo + то, что взлетело на Audius за неделю.
+    static func newReleases() async -> [Track] {
+        let a = audius, j = jamendo
+        async let aa: [Track] = (try? await a.trending(time: "week")) ?? []
+        async let jj: [Track] = (try? await j.newReleases()) ?? []
+        return Library.shared.visible(interleave([await jj, await aa]))
+    }
+
+    /// Микс по жанру из обоих каталогов.
+    static func mix(genre: String) async -> [Track] {
+        let a = audius, j = jamendo, tag = jamendoTag(for: genre)
+        async let aa: [Track] = (try? await a.trending(genre: genre, time: "month")) ?? []
+        async let jj: [Track] = (try? await j.popular(tags: tag)) ?? []
+        return Library.shared.visible(interleave([await aa, await jj]).shuffled())
+    }
+
+    /// Станция по артисту: похожие треки + другие треки этого артиста.
+    static func station(seed: Track) async -> [Track] {
+        let a = audius, j = jamendo, name = seed.artist
+        async let similarTracks = similar(to: seed)
+        async let byArtistA: [Track] = seed.source == .audius ? ((try? await a.search(name, limit: 15)) ?? []) : []
+        async let byArtistJ: [Track] = seed.source == .jamendo ? ((try? await j.search(name, limit: 15)) ?? []) : []
+        let mine = (await byArtistA + byArtistJ).filter { $0.artist == name }
+        let mixed = interleave([await similarTracks, mine.shuffled()])
+        return Library.shared.visible([seed] + mixed.filter { $0.id != seed.id })
+    }
+
+    /// «Открытия недели»: свежее по любимым жанрам, без уже знакомых треков.
+    static func discovery() async -> [Track] {
+        let lib = Library.shared
+        let known = Set(lib.recents + lib.favorites)
+        var genres = Array(lib.topGenres.prefix(3))
+        if genres.isEmpty { genres = ["Hip-Hop/Rap", "Electronic"] }
+        var lists: [[Track]] = []
+        for g in genres { lists.append(await mix(genre: g)) }
+        return Array(interleave(lists).filter { !known.contains($0.id) }.prefix(30))
     }
 
     private static func capture(_ op: () async throws -> [Track]) async -> Result<[Track], Error> {

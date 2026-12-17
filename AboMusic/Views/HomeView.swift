@@ -1,0 +1,447 @@
+import SwiftUI
+
+struct HomeView: View {
+    enum Filter: String, CaseIterable {
+        case all = "Все", music = "Музыка", radio = "Радио", podcasts = "Подкасты", books = "Аудиокниги"
+    }
+
+    @EnvironmentObject private var library: Library
+    @EnvironmentObject private var player: Player
+    @Environment(\.horizontalSizeClass) private var hSize
+    @Environment(\.isWide) private var isWide
+
+    @State private var filter: Filter = .all
+    @State private var genre = "Hip-Hop/Rap"
+    @State private var audiusTrending: [Track] = []
+    @State private var jamendoPopular: [Track] = []
+    @State private var radioTop: [Track] = []
+    @State private var radioWorld: [Track] = []
+    @State private var shows: [PodcastShow] = []
+    @State private var booksRu: [AudiobookRef] = []
+    @State private var booksNew: [AudiobookRef] = []
+    @State private var errors: [String] = []
+    @State private var stationLoading: String?
+    @State private var showSettings = false
+
+    private let genres = ["Hip-Hop/Rap", "Electronic", "Lo-Fi", "Trap", "House", "Pop", "R&B/Soul", "Rock", "Ambient", "Techno", "Jazz", "Alternative"]
+    private struct RadioTag: Identifiable { let name: String; let tag: String; var id: String { tag } }
+    private let radioTags: [RadioTag] = [
+        .init(name: "Поп", tag: "pop"), .init(name: "Рок", tag: "rock"), .init(name: "Хип-хоп", tag: "hiphop"),
+        .init(name: "Электроника", tag: "electronic"), .init(name: "Джаз", tag: "jazz"), .init(name: "Лаунж", tag: "lounge"),
+        .init(name: "Классика", tag: "classical"), .init(name: "Чилл", tag: "chillout"), .init(name: "Русское", tag: "russian"),
+        .init(name: "Метал", tag: "metal"), .init(name: "Дип-хаус", tag: "deep house"), .init(name: "Новости", tag: "news")
+    ]
+
+    /// Чем шире экран, тем крупнее карточки (раскрытый iPhone Duo).
+    private var card: CGFloat { (isWide || hSize == .regular) ? 180 : 150 }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                chips
+                switch filter {
+                case .all: allContent
+                case .music: musicContent
+                case .radio: radioContent
+                case .podcasts: podcastContent
+                case .books: bookContent
+                }
+                ForEach(errors, id: \.self) { ErrorBanner(text: $0).padding(.horizontal) }
+                Spacer(minLength: 24)
+            }
+            .padding(.top, 8)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.black)
+        .navigationTitle("АбоМьюзик")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showSettings = true } label: { Image(systemName: "gearshape.fill") }
+                    .accessibilityLabel("Настройки")
+            }
+        }
+        .sheet(isPresented: $showSettings) {
+            NavigationStack { SettingsView() }
+                .presentationDetents([.large])
+        }
+        .refreshable { await load(force: true) }
+        .task { await load(force: false) }
+        .onChange(of: genre) { Task { audiusTrending = (try? await Catalog.audius.trending(genre: genre)) ?? audiusTrending } }
+        .onChange(of: filter) { Task { await load(force: false) } }
+    }
+
+    // MARK: Чипы
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Filter.allCases, id: \.self) { f in
+                    Chip(title: f.rawValue, selected: f == filter) { withAnimation(.snappy) { filter = f } }
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    // MARK: Все
+
+    @ViewBuilder
+    private var allContent: some View {
+        quickGrid
+        mixesSection
+        stationsSection
+        trendingSection
+        if !radioTop.isEmpty {
+            section("Радио сейчас", link: CollectionSpec(kind: .radio(nil))) {
+                TrackCarousel(tracks: radioTop, cardSize: card * 0.8, contextID: "radio:home")
+            }
+        }
+        if !shows.isEmpty { showsRow(title: "Популярные подкасты", shows: Array(shows.prefix(15))) }
+        if !jamendoPopular.isEmpty {
+            section("Популярное на Jamendo") { TrackCarousel(tracks: jamendoPopular, cardSize: card, contextID: "jamendo:popular") }
+        }
+    }
+
+    private var quickGrid: some View {
+        var tiles: [CollectionSpec] = [
+            CollectionSpec(kind: .newReleases), CollectionSpec(kind: .discovery), CollectionSpec(kind: .favorites)
+        ]
+        if !library.inProgress.isEmpty { tiles.append(CollectionSpec(kind: .inProgress)) }
+        tiles.append(CollectionSpec(kind: .radio(nil)))
+        tiles += library.playlists.prefix(3).map { CollectionSpec(kind: .playlist($0.id)) }
+        if tiles.count % 2 == 1 { tiles.append(CollectionSpec(kind: .recents)) }
+
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 240 : 160), spacing: 8)], spacing: 8) {
+            ForEach(tiles, id: \.self) { spec in
+                NavigationLink(value: spec) { QuickTile(spec: spec) }
+                    .buttonStyle(PressScale())
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var mixGenres: [String] {
+        var g = Array(library.topGenres.prefix(6))
+        for d in ["Hip-Hop/Rap", "Electronic", "Lo-Fi", "Rock", "R&B/Soul", "Pop"] where g.count < 6 && !g.contains(d) { g.append(d) }
+        return g
+    }
+
+    private var mixesSection: some View {
+        section("Твои лучшие миксы") {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(mixGenres, id: \.self) { g in
+                        let spec = CollectionSpec(kind: .mix(g))
+                        NavigationLink(value: spec) {
+                            LabeledCover(title: "\(g): микс", subtitle: "Audius + Jamendo", tint: spec.tint,
+                                         icon: "waveform", size: card)
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private var stationsSection: some View {
+        var artists = Array(library.topArtists.prefix(8))
+        if artists.count < 6 {
+            var seen = Set(artists.map(\.name))
+            for t in audiusTrending where artists.count < 8 && seen.insert(t.artist).inserted {
+                artists.append(Library.ArtistSeed(name: t.artist, seed: t))
+            }
+        }
+        return Group {
+            if !artists.isEmpty {
+                section("Рекомендуемые станции") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 16) {
+                            ForEach(artists) { a in
+                                Button { startStation(a.seed, name: a.name) } label: {
+                                    ZStack(alignment: .topTrailing) {
+                                        LabeledCover(title: a.name, subtitle: "Станция", tint: .white, icon: "person.fill",
+                                                     imageURL: a.seed.artworkURL, size: card * 0.85, round: true)
+                                        if stationLoading == a.name {
+                                            ProgressView().padding(8).background(Circle().fill(.black.opacity(0.6)))
+                                        } else {
+                                            Text("РАДИО").font(.system(size: 9, weight: .black))
+                                                .padding(.horizontal, 6).padding(.vertical, 3)
+                                                .background(Capsule().fill(Theme.accent)).foregroundStyle(.black)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(PressScale())
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+    }
+
+    private func startStation(_ seed: Track, name: String) {
+        stationLoading = name
+        Task {
+            let list = await Catalog.station(seed: seed)
+            stationLoading = nil
+            player.playStation(list, context: "station:\(name)")
+        }
+    }
+
+    private var trendingSection: some View {
+        section("В тренде на Audius") {
+            VStack(alignment: .leading, spacing: 12) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(genres, id: \.self) { g in Chip(title: g, selected: g == genre) { genre = g } }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                if audiusTrending.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity).padding()
+                } else {
+                    TrackCarousel(tracks: audiusTrending, cardSize: card, contextID: "audius:\(genre)")
+                }
+            }
+        }
+    }
+
+    // MARK: Музыка
+
+    @ViewBuilder
+    private var musicContent: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 240 : 160), spacing: 8)], spacing: 8) {
+            NavigationLink(value: CollectionSpec(kind: .newReleases)) { QuickTile(spec: CollectionSpec(kind: .newReleases)) }
+            NavigationLink(value: CollectionSpec(kind: .discovery)) { QuickTile(spec: CollectionSpec(kind: .discovery)) }
+        }
+        .buttonStyle(PressScale())
+        .padding(.horizontal, 16)
+        mixesSection
+        trendingSection
+        if !jamendoPopular.isEmpty {
+            section("Популярное на Jamendo") {
+                VStack(spacing: 4) {
+                    ForEach(Array(jamendoPopular.prefix(15).enumerated()), id: \.element.id) { i, t in
+                        TrackRow(track: t, context: jamendoPopular, index: i, contextID: "jamendo:popular")
+                            .padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Радио
+
+    @ViewBuilder
+    private var radioContent: some View {
+        section("Жанры") {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 200 : 150), spacing: 10)], spacing: 10) {
+                ForEach(radioTags) { rt in
+                    let spec = CollectionSpec(kind: .radio(rt.tag))
+                    NavigationLink(value: spec) {
+                        ZStack(alignment: .topLeading) {
+                            RoundedRectangle(cornerRadius: 10).fill(spec.tint.gradient)
+                            Text(rt.name).font(.system(size: 18, weight: .heavy)).foregroundStyle(.black).padding(12)
+                            Image(systemName: "antenna.radiowaves.left.and.right")
+                                .font(.system(size: 38, weight: .bold))
+                                .foregroundStyle(.black.opacity(0.25))
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                                .padding(10)
+                        }
+                        .frame(height: 96)
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        stationList("Популярное в России", radioTop, id: "radio:ru")
+        stationList("Популярное в мире", radioWorld, id: "radio:world")
+    }
+
+    private func stationList(_ title: String, _ list: [Track], id: String) -> some View {
+        section(title) {
+            if list.isEmpty {
+                ProgressView().frame(maxWidth: .infinity).padding()
+            } else {
+                VStack(spacing: 4) {
+                    ForEach(Array(list.prefix(20).enumerated()), id: \.element.id) { i, t in
+                        TrackRow(track: t, context: list, index: i, contextID: id).padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Подкасты
+
+    @ViewBuilder
+    private var podcastContent: some View {
+        if !library.inProgress.filter({ $0.source == .podcast }).isEmpty {
+            section("Продолжить") {
+                TrackCarousel(tracks: library.inProgress.filter { $0.source == .podcast }, cardSize: card, contextID: "inprogress")
+            }
+        }
+        if shows.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding()
+        } else {
+            section("Топ подкастов") { showGrid(shows) }
+        }
+        Text("Найти любой подкаст можно во вкладке «Поиск».")
+            .font(.footnote).foregroundStyle(Theme.secondary).padding(.horizontal, 16)
+    }
+
+    private func showsRow(title: String, shows: [PodcastShow]) -> some View {
+        section(title) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(shows) { s in
+                        NavigationLink(value: CollectionSpec(kind: .podcast(s))) {
+                            MediaCard(title: s.title, subtitle: s.author, url: s.artworkURL, icon: "mic.fill", size: card)
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private func showGrid(_ shows: [PodcastShow]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: card, maximum: card + 40), spacing: 14, alignment: .top)], spacing: 18) {
+            ForEach(shows) { s in
+                NavigationLink(value: CollectionSpec(kind: .podcast(s))) {
+                    MediaCard(title: s.title, subtitle: s.author, url: s.artworkURL, icon: "mic.fill", size: card)
+                }
+                .buttonStyle(PressScale())
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    // MARK: Аудиокниги
+
+    @ViewBuilder
+    private var bookContent: some View {
+        if !library.inProgress.filter({ $0.source == .audiobook }).isEmpty {
+            section("Продолжить слушать") {
+                TrackCarousel(tracks: library.inProgress.filter { $0.source == .audiobook }, cardSize: card, contextID: "inprogress")
+            }
+        }
+        if !booksRu.isEmpty { bookRow("На русском", booksRu) }
+        if !booksNew.isEmpty { bookRow("Новое в LibriVox", booksNew) }
+        if booksRu.isEmpty && booksNew.isEmpty { ProgressView().frame(maxWidth: .infinity).padding() }
+        Text("LibriVox — книги в общественном достоянии (классика), начитанные волонтёрами. Найти по автору или названию — во вкладке «Поиск».")
+            .font(.footnote).foregroundStyle(Theme.secondary).padding(.horizontal, 16)
+    }
+
+    private func bookRow(_ title: String, _ books: [AudiobookRef]) -> some View {
+        section(title) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(books) { b in
+                        NavigationLink(value: CollectionSpec(kind: .audiobook(b))) {
+                            MediaCard(title: b.title, subtitle: b.author, url: b.artworkURL, icon: "book.fill", size: card)
+                        }
+                        .buttonStyle(PressScale())
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    // MARK: Общее
+
+    private func section<C: View>(_ title: String, link: CollectionSpec? = nil, @ViewBuilder content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                SectionTitle(text: title)
+                if let link {
+                    NavigationLink(value: link) {
+                        Text("Все").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.secondary)
+                    }
+                    .padding(.trailing, 16)
+                }
+            }
+            content()
+        }
+    }
+
+    private func load(force: Bool) async {
+        errors = []
+        switch filter {
+        case .all, .music:
+            if force || audiusTrending.isEmpty {
+                do { audiusTrending = try await Catalog.audius.trending(genre: genre) }
+                catch { errors.append("Audius: \(error.localizedDescription)") }
+            }
+            if force || jamendoPopular.isEmpty {
+                do { jamendoPopular = try await Catalog.jamendo.popular() }
+                catch { errors.append("Jamendo: \(error.localizedDescription)") }
+            }
+            if filter == .all {
+                if force || radioTop.isEmpty { radioTop = (try? await Catalog.radio.top(countryCode: "RU")) ?? [] }
+                if force || shows.isEmpty { shows = await Catalog.podcasts.top() }
+            }
+        case .radio:
+            if force || radioTop.isEmpty {
+                do { radioTop = try await Catalog.radio.top(countryCode: "RU") }
+                catch { errors.append("Радио: \(error.localizedDescription)") }
+            }
+            if force || radioWorld.isEmpty { radioWorld = (try? await Catalog.radio.top()) ?? [] }
+        case .podcasts:
+            if force || shows.isEmpty { shows = await Catalog.podcasts.top() }
+        case .books:
+            if force || booksRu.isEmpty { booksRu = (try? await Catalog.books.russian()) ?? [] }
+            if force || booksNew.isEmpty {
+                do { booksNew = try await Catalog.books.latest() }
+                catch { errors.append("LibriVox: \(error.localizedDescription)") }
+            }
+        }
+    }
+}
+
+/// Плитка быстрого доступа (сетка вверху главной).
+struct QuickTile: View {
+    let spec: CollectionSpec
+    @EnvironmentObject private var library: Library
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                LinearGradient(colors: [spec.tint, spec.tint.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: spec.icon).font(.system(size: 22, weight: .bold)).foregroundStyle(.black.opacity(0.75))
+            }
+            .frame(width: 56, height: 56)
+            Text(spec.title(library))
+                .font(.system(size: 14, weight: .bold))
+                .lineLimit(2)
+                .foregroundStyle(.white)
+            Spacer(minLength: 0)
+        }
+        .frame(height: 56)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.cardHi))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Карточка подкаста или книги.
+struct MediaCard: View {
+    let title: String
+    let subtitle: String
+    let url: URL?
+    let icon: String
+    var size: CGFloat = 150
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Artwork(url: url, size: size, corner: 10, icon: icon)
+            Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(2).foregroundStyle(.white)
+            Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
+        }
+        .frame(width: size, alignment: .leading)
+    }
+}

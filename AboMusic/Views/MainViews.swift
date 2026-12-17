@@ -1,99 +1,22 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Главная
-
-struct HomeView: View {
-    @EnvironmentObject private var library: Library
-    @State private var genre = "Hip-Hop/Rap"
-    @State private var audiusTrending: [Track] = []
-    @State private var jamendoPopular: [Track] = []
-    @State private var errors: [String] = []
-    @State private var loading = false
-
-    private let genres = ["Hip-Hop/Rap", "Electronic", "Lo-Fi", "Trap", "House", "Pop", "R&B/Soul", "Rock", "Ambient", "Techno"]
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if !library.recentTracks.isEmpty {
-                    section("Недавнее") { TrackCarousel(tracks: Array(library.recentTracks.prefix(15))) }
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    title("В тренде на Audius")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            ForEach(genres, id: \.self) { g in
-                                Chip(title: g, selected: g == genre) { genre = g }
-                            }
-                        }
-                        .padding(.horizontal)
-                    }
-                    if loading && audiusTrending.isEmpty {
-                        ProgressView().frame(maxWidth: .infinity).padding()
-                    } else {
-                        TrackCarousel(tracks: audiusTrending)
-                    }
-                }
-                if !jamendoPopular.isEmpty {
-                    section("Популярное на Jamendo") {
-                        LazyVStack(spacing: 10) {
-                            ForEach(Array(jamendoPopular.prefix(12).enumerated()), id: \.element.id) { i, t in
-                                TrackRow(track: t, context: jamendoPopular, index: i)
-                            }
-                        }
-                        .padding(.horizontal)
-                    }
-                }
-                ForEach(errors, id: \.self) { ErrorBanner(text: $0).padding(.horizontal) }
-            }
-            .padding(.vertical)
-        }
-        .navigationTitle("АбоМьюзик")
-        .refreshable { await load() }
-        .task { if audiusTrending.isEmpty { await load() } }
-        .onChange(of: genre) { Task { await loadAudius() } }
-    }
-
-    private func title(_ s: String) -> some View {
-        Text(s).font(.title3.weight(.bold)).padding(.horizontal)
-    }
-
-    private func section<C: View>(_ t: String, @ViewBuilder content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 12) { title(t); content() }
-    }
-
-    private func load() async {
-        loading = true
-        errors = []
-        async let a: Void = loadAudius()
-        async let j: Void = loadJamendo()
-        _ = await (a, j)
-        loading = false
-    }
-
-    private func loadAudius() async {
-        do { audiusTrending = try await Catalog.audius.trending(genre: genre) }
-        catch { errors.append("Audius: \(error.localizedDescription)") }
-    }
-
-    private func loadJamendo() async {
-        do { jamendoPopular = try await Catalog.jamendo.popular() }
-        catch { errors.append("Jamendo: \(error.localizedDescription)") }
-    }
-}
-
 // MARK: - Поиск
 
 struct SearchView: View {
-    enum Scope: String, CaseIterable { case all = "Везде", audius = "Audius", jamendo = "Jamendo", mine = "Моё" }
+    enum Scope: String, CaseIterable { case music = "Музыка", radio = "Радио", podcasts = "Подкасты", books = "Книги", mine = "Моё" }
 
     @EnvironmentObject private var library: Library
+    @Environment(\.isWide) private var isWide
     @State private var query = ""
-    @State private var scope: Scope = .all
-    @State private var results: [Track] = []
+    @State private var scope: Scope = .music
+    @State private var tracks: [Track] = []
+    @State private var shows: [PodcastShow] = []
+    @State private var books: [AudiobookRef] = []
     @State private var errors: [String] = []
     @State private var searching = false
+
+    private let ideas = ["phonk", "lofi", "deep house", "trap beat", "jazz", "drum and bass", "ambient", "synthwave", "rock", "classical"]
 
     var body: some View {
         List {
@@ -101,25 +24,46 @@ struct SearchView: View {
                 ForEach(Scope.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
-            .listRowBackground(Color.clear)
+            .listRowBackground(Color.black)
+            .listRowSeparator(.hidden)
 
-            ForEach(errors, id: \.self) { ErrorBanner(text: $0) }
+            ForEach(errors, id: \.self) { ErrorBanner(text: $0).listRowBackground(Color.black) }
 
             if searching {
-                ProgressView().frame(maxWidth: .infinity)
-            } else if results.isEmpty && !query.isEmpty {
-                ContentUnavailableView.search(text: query)
-            } else if results.isEmpty {
-                ContentUnavailableView("Найди музыку", systemImage: "magnifyingglass",
-                                       description: Text("Audius — независимые артисты и биты, Jamendo — музыка под Creative Commons."))
+                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.black)
+            } else if query.isEmpty {
+                ideasView.listRowBackground(Color.black).listRowSeparator(.hidden)
+            } else if tracks.isEmpty && shows.isEmpty && books.isEmpty {
+                ContentUnavailableView.search(text: query).listRowBackground(Color.black)
             }
-            ForEach(Array(results.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, context: results, index: i)
+
+            if !shows.isEmpty {
+                ForEach(shows) { s in
+                    NavigationLink(value: CollectionSpec(kind: .podcast(s))) {
+                        resultRow(title: s.title, subtitle: s.author, url: s.artworkURL, icon: "mic.fill")
+                    }
+                    .listRowBackground(Color.black)
+                }
+            }
+            if !books.isEmpty {
+                ForEach(books) { b in
+                    NavigationLink(value: CollectionSpec(kind: .audiobook(b))) {
+                        resultRow(title: b.title, subtitle: "\(b.author) · \(b.language)", url: b.artworkURL, icon: "book.fill")
+                    }
+                    .listRowBackground(Color.black)
+                }
+            }
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                TrackRow(track: t, context: tracks, index: i, contextID: "search")
+                    .listRowBackground(Color.black)
+                    .listRowSeparator(.hidden)
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Color.black)
         .navigationTitle("Поиск")
-        .searchable(text: $query, prompt: "Трек, артист, жанр, настроение")
+        .searchable(text: $query, prompt: prompt)
         .task(id: "\(query)|\(scope.rawValue)") {
             // Небольшая задержка, чтобы не дёргать API на каждую букву.
             try? await Task.sleep(for: .milliseconds(450))
@@ -128,28 +72,75 @@ struct SearchView: View {
         }
     }
 
+    private var prompt: String {
+        switch scope {
+        case .music: return "Трек, артист, жанр, настроение"
+        case .radio: return "Станция или жанр"
+        case .podcasts: return "Название подкаста или тема"
+        case .books: return "Автор или название (Толстой, Чехов…)"
+        case .mine: return "В моей медиатеке"
+        }
+    }
+
+    private var ideasView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Попробуй").font(.headline)
+            FlowChips(items: ideas) { query = $0 }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func resultRow(title: String, subtitle: String, url: URL?, icon: String) -> some View {
+        HStack(spacing: 14) {
+            Artwork(url: url, size: 54, corner: 6, icon: icon)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(2)
+                Text(subtitle).font(.system(size: 14)).foregroundStyle(Theme.secondary).lineLimit(1)
+            }
+        }
+    }
+
     private func search() async {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { results = []; errors = []; return }
-        if scope == .mine {
-            let lower = q.lowercased()
-            results = library.tracks.values.filter {
-                $0.title.lowercased().contains(lower) || $0.artist.lowercased().contains(lower)
-            }
-            errors = []
-            return
-        }
+        errors = []
+        guard !q.isEmpty else { tracks = []; shows = []; books = []; return }
         searching = true
-        let sources: Set<TrackSource> = switch scope {
-            case .audius: [.audius]
-            case .jamendo: [.jamendo]
-            default: [.audius, .jamendo]
+        defer { searching = false }
+        tracks = []; shows = []; books = []
+        do {
+            switch scope {
+            case .music:
+                let r = await Catalog.search(q)
+                tracks = r.tracks
+                errors = r.errors
+            case .radio:
+                let byName = (try? await Catalog.radio.search(q)) ?? []
+                let byTag = (try? await Catalog.radio.byTag(q)) ?? []
+                tracks = Catalog.interleave([byTag, byName])
+            case .podcasts:
+                shows = try await Catalog.podcasts.search(q)
+            case .books:
+                books = try await Catalog.books.search(q)
+            case .mine:
+                let lower = q.lowercased()
+                tracks = library.tracks.values.filter {
+                    $0.title.lowercased().contains(lower) || $0.artist.lowercased().contains(lower)
+                }
+            }
+        } catch {
+            if !Task.isCancelled { errors.append(error.localizedDescription) }
         }
-        let r = await Catalog.search(q, sources: sources)
-        guard !Task.isCancelled else { return }
-        results = r.tracks
-        errors = r.errors
-        searching = false
+    }
+}
+
+/// Чипы с переносом строк.
+struct FlowChips: View {
+    let items: [String]
+    let action: (String) -> Void
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], alignment: .leading, spacing: 8) {
+            ForEach(items, id: \.self) { i in Chip(title: i) { action(i) } }
+        }
     }
 }
 
@@ -157,7 +148,6 @@ struct SearchView: View {
 
 struct LibraryView: View {
     @EnvironmentObject private var library: Library
-    @EnvironmentObject private var player: Player
     @State private var importing = false
     @State private var newPlaylist = false
     @State private var playlistName = ""
@@ -165,40 +155,41 @@ struct LibraryView: View {
     var body: some View {
         List {
             Section {
-                link("Избранное", "heart.fill", library.favoriteTracks)
-                link("На устройстве", "arrow.down.circle.fill", library.offlineTracks)
-                link("Мои файлы", "folder.fill", library.localTracks)
-                link("Недавнее", "clock.fill", library.recentTracks)
+                link(.favorites, library.favoriteTracks.count)
+                if !library.inProgress.isEmpty { link(.inProgress, library.inProgress.count) }
+                link(.offline, library.offlineTracks.count)
+                link(.local, library.localTracks.count)
+                link(.recents, library.recentTracks.count)
             } footer: {
-                Text("Занято на устройстве: \(ByteCountFormatter.string(fromByteCount: library.offlineBytes, countStyle: .file))")
+                Text("На устройстве: \(ByteCountFormatter.string(fromByteCount: library.offlineBytes, countStyle: .file))")
             }
+            .listRowBackground(Theme.card)
 
             Section {
                 ForEach(library.playlists) { p in
-                    NavigationLink {
-                        PlaylistView(playlistID: p.id)
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading) {
-                                Text(p.name)
-                                Text("\(p.trackIDs.count) треков").font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: { Image(systemName: "music.note.list").foregroundStyle(Theme.accent) }
-                    }
+                    link(.playlist(p.id), p.trackIDs.count)
                 }
                 .onDelete { idx in
                     let ids = idx.map { library.playlists[$0].id }
                     for id in ids { library.deletePlaylist(id) }
                 }
-                Button { newPlaylist = true } label: { Label("Новый плейлист", systemImage: "plus") }
+                Button { newPlaylist = true } label: {
+                    Label("Новый плейлист", systemImage: "plus").foregroundStyle(Theme.accent)
+                }
             } header: { Text("Плейлисты") }
+            .listRowBackground(Theme.card)
 
             Section {
-                Button { importing = true } label: { Label("Добавить свои файлы", systemImage: "square.and.arrow.down") }
+                Button { importing = true } label: {
+                    Label("Добавить свои файлы", systemImage: "square.and.arrow.down").foregroundStyle(Theme.accent)
+                }
             } footer: {
                 Text("MP3, M4A, WAV, FLAC из «Файлов», iCloud Drive или AirDrop.")
             }
+            .listRowBackground(Theme.card)
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.black)
         .navigationTitle("Медиатека")
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await library.importFiles(urls) } }
@@ -214,62 +205,19 @@ struct LibraryView: View {
         }
     }
 
-    private func link(_ title: String, _ icon: String, _ tracks: [Track]) -> some View {
-        NavigationLink {
-            TrackListView(title: title, tracks: tracks)
-        } label: {
-            HStack {
-                Label(title, systemImage: icon).foregroundStyle(.primary)
-                    .symbolRenderingMode(.monochrome)
-                Spacer()
-                Text("\(tracks.count)").foregroundStyle(.secondary)
-            }
-        }
-        .tint(Theme.accent)
-    }
-}
-
-struct TrackListView: View {
-    let title: String
-    let tracks: [Track]
-    @EnvironmentObject private var player: Player
-
-    var body: some View {
-        List {
-            if tracks.isEmpty {
-                ContentUnavailableView("Пусто", systemImage: "music.note")
-            } else {
-                HStack {
-                    Button { player.shuffle = false; player.play(tracks) } label: {
-                        Label("Слушать", systemImage: "play.fill").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button { player.shuffle = true; player.play(tracks, startAt: Int.random(in: 0..<tracks.count)) } label: {
-                        Label("Вперемешку", systemImage: "shuffle").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+    private func link(_ kind: CollectionSpec.Kind, _ count: Int) -> some View {
+        let spec = CollectionSpec(kind: kind)
+        return NavigationLink(value: spec) {
+            HStack(spacing: 14) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8).fill(spec.tint.gradient)
+                    Image(systemName: spec.icon).font(.system(size: 18, weight: .bold)).foregroundStyle(.black.opacity(0.75))
                 }
-                .tint(Theme.accent)
-                .listRowSeparator(.hidden)
+                .frame(width: 44, height: 44)
+                Text(spec.title(library)).font(.system(size: 16, weight: .semibold))
+                Spacer()
+                Text("\(count)").foregroundStyle(Theme.secondary)
             }
-            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, context: tracks, index: i)
-            }
-        }
-        .listStyle(.plain)
-        .navigationTitle(title)
-    }
-}
-
-struct PlaylistView: View {
-    let playlistID: UUID
-    @EnvironmentObject private var library: Library
-
-    var body: some View {
-        if let p = library.playlists.first(where: { $0.id == playlistID }) {
-            TrackListView(title: p.name, tracks: library.tracks(in: p))
-        } else {
-            ContentUnavailableView("Плейлист удалён", systemImage: "trash")
         }
     }
 }
@@ -345,6 +293,7 @@ struct AssistantView: View {
             }
             .padding(.horizontal).padding(.bottom, 8)
         }
+        .background(Color.black)
         .navigationTitle("Ассистент")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -393,6 +342,7 @@ struct AssistantView: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Form {
@@ -423,13 +373,20 @@ struct SettingsView: View {
                 Text("Без своего client_id Jamendo работает на тестовом ключе — получи бесплатный на devportal.jamendo.com. Скачать для офлайна можно только треки, которые артист разрешил скачивать.")
             }
 
-            Section("О приложении") {
+            Section("Источники и версия") {
                 LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 LabeledContent("Сборка", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")
                 Link("Audius", destination: URL(string: "https://audius.co")!)
                 Link("Jamendo", destination: URL(string: "https://www.jamendo.com")!)
+                Link("Radio Browser", destination: URL(string: "https://www.radio-browser.info")!)
+                Link("LibriVox", destination: URL(string: "https://librivox.org")!)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(Color.black)
         .navigationTitle("Настройки")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) }
+        }
     }
 }

@@ -4,6 +4,9 @@ import Foundation
 enum TrackSource: String, Codable, CaseIterable, Identifiable {
     case audius
     case jamendo
+    case radio
+    case podcast
+    case audiobook
     case local
 
     var id: String { rawValue }
@@ -12,6 +15,9 @@ enum TrackSource: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .audius: return "Audius"
         case .jamendo: return "Jamendo"
+        case .radio: return "Радио"
+        case .podcast: return "Подкаст"
+        case .audiobook: return "LibriVox"
         case .local: return "Мои файлы"
         }
     }
@@ -39,6 +45,10 @@ struct Track: Codable, Identifiable, Hashable {
     var localFileName: String?
 
     var isOffline: Bool { localFileName != nil }
+    /// Прямой эфир (радио): без перемотки и длительности.
+    var isLive: Bool { source == .radio }
+    /// Подкаст или аудиокнига: запоминаем позицию, доступна скорость.
+    var isSpoken: Bool { source == .podcast || source == .audiobook }
 
     static func makeID(_ source: TrackSource, _ sourceID: String) -> String {
         "\(source.rawValue):\(sourceID)"
