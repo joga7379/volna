@@ -52,7 +52,7 @@ final class AppSettings: ObservableObject {
             switch self {
             case .anthropic: return "claude-sonnet-5-5"
             case .openai: return "gpt-5-mini"
-            case .gemini: return "gemini-3.8-flash"
+            case .gemini: return "gemini-flash-latest"
             }
         }
         /// Где взять ключ.
@@ -71,7 +71,8 @@ final class AppSettings: ObservableObject {
         didSet {
             UserDefaults.standard.set(aiProvider.rawValue, forKey: "aiProvider")
             guard oldValue != aiProvider else { return }
-            aiModel = UserDefaults.standard.string(forKey: "aiModel.\(aiProvider.rawValue)") ?? aiProvider.defaultModel
+            let saved = UserDefaults.standard.string(forKey: "aiModel.\(aiProvider.rawValue)")
+            aiModel = (saved == nil || saved == "gemini-3.8-flash") ? aiProvider.defaultModel : saved!
             aiKey = Keychain.get(aiProvider.keychainName) ?? ""
         }
     }

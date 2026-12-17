@@ -47,7 +47,7 @@ final class Assistant: ObservableObject {
             switch settings.aiProvider {
             case .anthropic: reply = try await runAnthropic(user: trimmed)
             case .openai: reply = try await runOpenAI(user: trimmed, url: "https://api.openai.com/v1/chat/completions")
-            case .gemini: reply = try await runOpenAI(user: trimmed, url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+            case .gemini: reply = try await runGemini(user: trimmed)
             }
             let final = reply.isEmpty ? "Готово." : reply
             messages.append(Message(role: .assistant, text: final))
@@ -65,7 +65,8 @@ final class Assistant: ObservableObject {
         var cut = history.count - 30
         while cut < history.count {
             let m = history[cut]
-            let isUserText = (m["role"] as? String) == "user" && (m["content"] is String)
+            let geminiText = ((m["parts"] as? [[String: Any]])?.first?["text"]) is String
+            let isUserText = (m["role"] as? String) == "user" && ((m["content"] is String) || geminiText)
             if isUserText { break }
             cut += 1
         }
@@ -342,6 +343,70 @@ final class Assistant: ObservableObject {
                 let out = await runTool(fn["name"] as? String ?? "", args)
                 history.append(["role": "tool", "tool_call_id": call["id"] as? String ?? "", "content": out])
             }
+        }
+        return "Готово."
+    }
+
+    // MARK: Gemini (родной протокол: ключи AQ.… не принимаются OpenAI-совместимым адресом)
+
+    /// JSON Schema → схема Gemini (типы в верхнем регистре).
+    private func geminiSchema(_ v: Any) -> Any {
+        if let d = v as? [String: Any] {
+            var out: [String: Any] = [:]
+            for (k, val) in d {
+                if k == "type", let t = val as? String { out[k] = t.uppercased() }
+                else if k == "required", let r = val as? [String], r.isEmpty { continue }
+                else { out[k] = geminiSchema(val) }
+            }
+            return out
+        }
+        if let a = v as? [Any] { return a.map(geminiSchema) }
+        return v
+    }
+
+    private func runGemini(user: String) async throws -> String {
+        let s = AppSettings.shared
+        history.append(["role": "user", "parts": [["text": user]]])
+        let decls: [[String: Any]] = tools.map { t in
+            var d: [String: Any] = ["name": t.name, "description": t.description]
+            if !t.properties.isEmpty { d["parameters"] = geminiSchema(t.schema) }
+            return d
+        }
+        let model = s.aiModel.trimmingCharacters(in: .whitespaces)
+        let url = "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
+
+        for _ in 0..<8 {
+            let body: [String: Any] = [
+                "systemInstruction": ["parts": [["text": systemPrompt]]],
+                "contents": history,
+                "tools": [["functionDeclarations": decls]]
+            ]
+            let resp = try await post(url, body: body, headers: ["x-goog-api-key": s.aiKey.trimmingCharacters(in: .whitespacesAndNewlines)])
+            guard let cand = (resp["candidates"] as? [[String: Any]])?.first,
+                  let content = cand["content"] as? [String: Any] else {
+                let reason = ((resp["promptFeedback"] as? [String: Any])?["blockReason"] as? String) ?? "пустой ответ"
+                throw APIError.message("Gemini: \(reason)")
+            }
+            // Сохраняем ответ целиком: в нём бывают thoughtSignature, их надо вернуть модели.
+            var stored = content
+            stored["role"] = "model"
+            history.append(stored)
+            let parts = content["parts"] as? [[String: Any]] ?? []
+            let calls = parts.compactMap { $0["functionCall"] as? [String: Any] }
+            if calls.isEmpty {
+                return parts.compactMap { p in (p["thought"] as? Bool) == true ? nil : p["text"] as? String }
+                    .joined(separator: "\n")
+            }
+            var responses: [[String: Any]] = []
+            for call in calls {
+                let name = call["name"] as? String ?? ""
+                let out = await runTool(name, call["args"] as? [String: Any] ?? [:])
+                let parsed = (try? JSONSerialization.jsonObject(with: Data(out.utf8))) ?? ["result": out]
+                var fr: [String: Any] = ["name": name, "response": ["result": parsed]]
+                if let id = call["id"] { fr["id"] = id }
+                responses.append(["functionResponse": fr])
+            }
+            history.append(["role": "user", "parts": responses])
         }
         return "Готово."
     }
