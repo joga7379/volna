@@ -39,20 +39,47 @@ final class AppSettings: ObservableObject {
     static let shared = AppSettings()
 
     enum AIProvider: String, CaseIterable, Identifiable {
-        case anthropic, openai
+        case anthropic, openai, gemini
         var id: String { rawValue }
-        var title: String { self == .anthropic ? "Claude (Anthropic)" : "OpenAI" }
-        var defaultModel: String { self == .anthropic ? "claude-sonnet-5-5" : "gpt-5-mini" }
+        var title: String {
+            switch self {
+            case .anthropic: return "Claude (Anthropic)"
+            case .openai: return "OpenAI"
+            case .gemini: return "Gemini (Google)"
+            }
+        }
+        var defaultModel: String {
+            switch self {
+            case .anthropic: return "claude-sonnet-5-5"
+            case .openai: return "gpt-5-mini"
+            case .gemini: return "gemini-3.8-flash"
+            }
+        }
+        /// Где взять ключ.
+        var keyHint: String {
+            switch self {
+            case .anthropic: return "console.anthropic.com → API Keys"
+            case .openai: return "platform.openai.com → API keys"
+            case .gemini: return "aistudio.google.com → Get API key (есть бесплатный лимит)"
+            }
+        }
+        var keychainName: String { self == .anthropic ? "aiKey" : "aiKey.\(rawValue)" }
     }
 
+    /// При смене провайдера подставляем его модель и его ключ — ключи хранятся отдельно для каждого.
     @Published var aiProvider: AIProvider {
-        didSet { UserDefaults.standard.set(aiProvider.rawValue, forKey: "aiProvider") }
+        didSet {
+            UserDefaults.standard.set(aiProvider.rawValue, forKey: "aiProvider")
+            guard oldValue != aiProvider else { return }
+            aiModel = UserDefaults.standard.string(forKey: "aiModel.\(aiProvider.rawValue)") ?? aiProvider.defaultModel
+            aiKey = Keychain.get(aiProvider.keychainName) ?? ""
+        }
     }
     @Published var aiModel: String {
-        didSet { UserDefaults.standard.set(aiModel, forKey: "aiModel") }
+        didSet { UserDefaults.standard.set(aiModel, forKey: "aiModel.\(aiProvider.rawValue)") }
     }
     @Published var aiKey: String {
-        didSet { Keychain.set(aiKey, for: "aiKey") }
+        didSet { Keychain.set(aiKey, for: aiProvider.keychainName) }
     }
     @Published var jamendoClientID: String {
         didSet { Keychain.set(jamendoClientID, for: "jamendoClientID") }
@@ -78,8 +105,8 @@ final class AppSettings: ObservableObject {
         let d = UserDefaults.standard
         let provider = AIProvider(rawValue: d.string(forKey: "aiProvider") ?? "") ?? .anthropic
         aiProvider = provider
-        aiModel = d.string(forKey: "aiModel") ?? provider.defaultModel
-        aiKey = Keychain.get("aiKey") ?? ""
+        aiModel = d.string(forKey: "aiModel.\(provider.rawValue)") ?? d.string(forKey: "aiModel") ?? provider.defaultModel
+        aiKey = Keychain.get(provider.keychainName) ?? ""
         jamendoClientID = Keychain.get("jamendoClientID") ?? ""
         audiusAPIKey = Keychain.get("audiusAPIKey") ?? ""
         autoplaySimilar = d.object(forKey: "autoplaySimilar") as? Bool ?? true

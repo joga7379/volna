@@ -46,7 +46,8 @@ final class Assistant: ObservableObject {
             let reply: String
             switch settings.aiProvider {
             case .anthropic: reply = try await runAnthropic(user: trimmed)
-            case .openai: reply = try await runOpenAI(user: trimmed)
+            case .openai: reply = try await runOpenAI(user: trimmed, url: "https://api.openai.com/v1/chat/completions")
+            case .gemini: reply = try await runOpenAI(user: trimmed, url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
             }
             let final = reply.isEmpty ? "Готово." : reply
             messages.append(Message(role: .assistant, text: final))
@@ -309,7 +310,8 @@ final class Assistant: ObservableObject {
 
     // MARK: OpenAI
 
-    private func runOpenAI(user: String) async throws -> String {
+    /// OpenAI Chat Completions; Gemini работает через совместимый с OpenAI адрес.
+    private func runOpenAI(user: String, url: String) async throws -> String {
         let s = AppSettings.shared
         history.append(["role": "user", "content": user])
         let toolDefs = tools.map {
@@ -322,7 +324,7 @@ final class Assistant: ObservableObject {
                 "messages": [["role": "system", "content": systemPrompt]] + history,
                 "tools": toolDefs
             ]
-            let resp = try await post("https://api.openai.com/v1/chat/completions", body: body, headers: [
+            let resp = try await post(url, body: body, headers: [
                 "Authorization": "Bearer \(s.aiKey)"
             ])
             guard let choice = (resp["choices"] as? [[String: Any]])?.first,
@@ -355,7 +357,8 @@ final class Assistant: ObservableObject {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            let err = json["error"] as? [String: Any]
+            let errObj = (json["error"] as? [String: Any]) ?? ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]])?.first?["error"] as? [String: Any]
+            let err = errObj
             let msg = err?["message"] as? String ?? "код \(http.statusCode)"
             throw APIError.message(msg)
         }

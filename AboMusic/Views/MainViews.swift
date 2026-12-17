@@ -350,14 +350,13 @@ struct SettingsView: View {
                 Picker("Модель от", selection: $settings.aiProvider) {
                     ForEach(AppSettings.AIProvider.allCases) { Text($0.title).tag($0) }
                 }
-                .onChange(of: settings.aiProvider) { settings.aiModel = settings.aiProvider.defaultModel }
                 TextField("Модель", text: $settings.aiModel)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Ключ API", text: $settings.aiKey)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 Toggle("Озвучивать ответы", isOn: $settings.speakReplies)
             } header: { Text("Ассистент") } footer: {
-                Text("Ключ хранится только на этом iPhone, в Keychain.")
+                Text("Ключ для \(settings.aiProvider.title): \(settings.aiProvider.keyHint). У каждого провайдера свой ключ, все хранятся только на этом iPhone, в Keychain.")
             }
 
             Section {
