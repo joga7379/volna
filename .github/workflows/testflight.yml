@@ -23,7 +23,7 @@ jobs:
 
   compile:
     name: Проверка компиляции (без подписи)
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     env:
       BUNDLE_ID: app.abomusic.check
@@ -41,7 +41,7 @@ jobs:
 
   build:
     needs: compile
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
