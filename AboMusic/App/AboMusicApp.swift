@@ -35,38 +35,32 @@ struct AboMusicApp: App {
     }
 }
 
-/// Корневой экран. Сам решает раскладку по размеру окна:
-/// — обычный iPhone и вертикальный Duo: вкладки + мини-плеер + полноэкранный плеер;
-/// — раскрытый Duo горизонтально (широкое окно): плеер постоянной панелью слева, контент справа.
+/// Корневой экран: вкладки + мини-плеер; плеер открывается на весь экран и сворачивается свайпом вниз.
+/// Раскладка подстраивается под любой размер окна (обычный iPhone, сложенный и раскрытый iPhone Duo, обе ориентации).
 struct RootView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
     @State private var showFullPlayer = false
-    @State private var panelOpen = true
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width >= 700 && geo.size.width > geo.size.height * 1.05
-            let panelWidth = min(max(geo.size.width * 0.38, 340), 460)
-            let showPanel = wide && panelOpen && player.current != nil
-
-            HStack(spacing: 0) {
-                if showPanel {
-                    NowPlayingView(style: .panel) { withAnimation(.snappy) { panelOpen = false } }
-                        .frame(width: panelWidth)
-                        .padding([.leading, .vertical], 8)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
-                }
-                tabs(showMini: !showPanel, wide: wide)
+            let wide = geo.size.width >= 700
+            TabView {
+                tab { HomeView() }
+                    .tabItem { Label("Главная", systemImage: "house.fill") }
+                tab { SearchView() }
+                    .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
+                tab { LibraryView() }
+                    .tabItem { Label("Медиатека", systemImage: "books.vertical.fill") }
+                tab { AssistantView() }
+                    .tabItem { Label("Ассистент", systemImage: "waveform") }
             }
-            .background(Color.black)
             .environment(\.isWide, wide)
-            .animation(.snappy, value: showPanel)
-            .onChange(of: wide) { if wide { showFullPlayer = false } }
         }
-        .ignoresSafeArea(.keyboard)
+        .background(Color.black)
         .fullScreenCover(isPresented: $showFullPlayer) {
             NowPlayingView(style: .fullScreen) { showFullPlayer = false }
+                .presentationBackground(.clear)
         }
         .alert("Ошибка", isPresented: Binding(
             get: { library.lastError != nil },
@@ -78,31 +72,14 @@ struct RootView: View {
         }
     }
 
-    private func tabs(showMini: Bool, wide: Bool) -> some View {
-        TabView {
-            tab(showMini: showMini, wide: wide) { HomeView() }
-                .tabItem { Label("Главная", systemImage: "house.fill") }
-            tab(showMini: showMini, wide: wide) { SearchView() }
-                .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
-            tab(showMini: showMini, wide: wide) { LibraryView() }
-                .tabItem { Label("Медиатека", systemImage: "books.vertical.fill") }
-            tab(showMini: showMini, wide: wide) { AssistantView() }
-                .tabItem { Label("Ассистент", systemImage: "waveform") }
-        }
-    }
-
     /// Каждая вкладка: свой стек навигации + мини-плеер над таб-баром.
-    private func tab<V: View>(showMini: Bool, wide: Bool, @ViewBuilder _ content: () -> V) -> some View {
+    private func tab<V: View>(@ViewBuilder _ content: () -> V) -> some View {
         NavigationStack {
             content()
                 .navigationDestination(for: CollectionSpec.self) { CollectionView(spec: $0) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showMini {
-                MiniPlayer {
-                    if wide { withAnimation(.snappy) { panelOpen = true } } else { showFullPlayer = true }
-                }
-            }
+            MiniPlayer { showFullPlayer = true }
         }
     }
 }

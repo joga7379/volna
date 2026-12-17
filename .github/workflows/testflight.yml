@@ -21,8 +21,9 @@ concurrency:
 jobs:
   unsigned:
     name: IPA без подписи
-    runs-on: macos-26-intel
-    timeout-minutes: 40
+    # Xcode 27 + SDK iOS 27: без него раскрытый iPhone Duo запускает приложение в режиме совместимости (полосы по краям).
+    runs-on: xcode-27
+    timeout-minutes: 60
     permissions:
       contents: write
     env:
@@ -71,7 +72,7 @@ jobs:
 
   build:
     needs: unsigned
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 45
     env:
       BUNDLE_ID: ${{ secrets.BUNDLE_ID }}

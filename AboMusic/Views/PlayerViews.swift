@@ -1,4 +1,6 @@
 import SwiftUI
+import MediaPlayer
+import AVKit
 
 // MARK: - Широкий режим (раскрытый iPhone Duo, альбомная ориентация)
 
@@ -63,208 +65,323 @@ struct MiniPlayer: View {
     }
 }
 
-// MARK: - Экран «Сейчас играет»: полный экран на обычном iPhone, боковая панель на раскрытом Duo
+// MARK: - Экран «Сейчас играет» (в стиле Apple Music: размытая обложка, хват сверху, свайп вниз — свернуть)
 
 struct NowPlayingView: View {
     enum Style { case fullScreen, panel }
 
     var style: Style = .fullScreen
-    /// Свернуть: закрыть полноэкранный плеер или спрятать панель.
+    /// Свернуть плеер.
     let onCollapse: () -> Void
 
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @State private var scrubbing: Double?
     @State private var showQueue = false
+    @State private var dragY: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
-            ZStack {
-                background
+            let w = geo.size.width, h = geo.size.height
+            // Низкий широкий экран (сложенный телефон боком): обложка слева, управление справа.
+            let sideBySide = w > h * 1.25 && h < 560
+            Group {
                 if let t = player.current {
-                    let art = min(geo.size.width - 48, geo.size.height * 0.42, 420)
-                    VStack(spacing: 18) {
-                        header
-                        Spacer(minLength: 0)
-                        Artwork(url: t.artworkURL, size: max(art, 120), corner: 18)
-                            .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
-                            .scaleEffect(player.isPlaying ? 1 : 0.94)
-                            .animation(.spring(response: 0.45, dampingFraction: 0.7), value: player.isPlaying)
-                        Spacer(minLength: 0)
-                        info(t)
-                        scrubber
-                        controls
-                        bottomBar(t)
-                        if let err = player.error { ErrorBanner(text: err) }
+                    if sideBySide {
+                        HStack(spacing: 32) {
+                            artwork(t, size: min(h - 60, w * 0.42))
+                            controlsColumn(t).frame(maxWidth: 520)
+                        }
+                        .padding(.horizontal, 32)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        // Колонка по центру; на раскрытом Duo ограничиваем ширину, как у Apple Music.
+                        let colW = min(w - 48, w > h ? max(w * 0.5, 480) : 680)
+                        VStack(spacing: 0) {
+                            grabber.padding(.top, 8)
+                            Spacer(minLength: 12)
+                            artwork(t, size: min(colW, h * (w > h ? 0.46 : 0.42)))
+                            Spacer(minLength: 16)
+                            controlsColumn(t).frame(width: colW)
+                            Spacer(minLength: 8)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
-                    .padding(.horizontal, 24).padding(.vertical, 16)
                 } else {
                     VStack(spacing: 12) {
+                        grabber
+                        Spacer()
                         Image(systemName: "music.note").font(.largeTitle).foregroundStyle(Theme.accent)
-                        Text("Ничего не играет").foregroundStyle(.secondary)
+                        Text("Ничего не играет").foregroundStyle(Theme.secondary)
+                        Spacer()
                     }
+                    .frame(maxWidth: .infinity)
                 }
             }
+            .frame(width: w, height: h)
         }
-        .clipShape(RoundedRectangle(cornerRadius: style == .panel ? 28 : 0))
+        .background { background }
+        .offset(y: max(dragY, 0))
+        .gesture(dismissDrag)
+        .animation(.interactiveSpring(response: 0.35, dampingFraction: 0.85), value: dragY)
         .sheet(isPresented: $showQueue) { QueueView().presentationDetents([.medium, .large]) }
     }
+
+    // MARK: Свайп вниз
+
+    private var grabber: some View {
+        Capsule().fill(.white.opacity(0.45)).frame(width: 44, height: 5)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle().inset(by: -20))
+            .onTapGesture(perform: onCollapse)
+            .accessibilityLabel("Свернуть плеер")
+    }
+
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { v in
+                // Только вертикальный жест вниз, чтобы не мешать слайдеру.
+                if v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) {
+                    dragY = v.translation.height
+                }
+            }
+            .onEnded { v in
+                if dragY > 140 || v.predictedEndTranslation.height > 380 {
+                    onCollapse()
+                }
+                dragY = 0
+            }
+    }
+
+    // MARK: Фон
 
     private var background: some View {
         ZStack {
             Color.black
             if let url = player.current?.artworkURL {
-                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-                    .blur(radius: 80).opacity(0.45)
-                    .clipped()
+                Color.clear.overlay {
+                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                }
+                .blur(radius: 90)
+                .saturation(1.4)
+                .opacity(0.75)
+                .clipped()
             }
-            LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.85), .black], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
+        .animation(.easeInOut(duration: 0.6), value: player.current?.id)
     }
 
-    private var header: some View {
-        HStack(spacing: 16) {
-            Button(action: onCollapse) {
-                Image(systemName: style == .panel ? "sidebar.left" : "chevron.down")
-                    .font(.title3.weight(.semibold))
-            }
-            Spacer()
-            VStack(spacing: 2) {
-                Text(player.isPlaying ? "ИГРАЕТ" : "НА ПАУЗЕ").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
-                Text(player.current?.album ?? "Дальше: \(player.upNext.count)")
-                    .font(.system(size: 13, weight: .semibold)).lineLimit(1)
-            }
-            Spacer()
-            if let t = player.current {
-                Menu { TrackMenuItems(track: t) } label: {
-                    Image(systemName: "ellipsis").font(.title3).frame(width: 30, height: 30)
-                }
-            }
+    // MARK: Части
+
+    private func artwork(_ t: Track, size: CGFloat) -> some View {
+        Artwork(url: t.artworkURL, size: max(size, 120), corner: 12,
+                icon: t.isLive ? "antenna.radiowaves.left.and.right" : "waveform")
+            .shadow(color: .black.opacity(0.45), radius: 30, y: 18)
+            .scaleEffect(player.isPlaying || t.isLive ? 1 : 0.86)
+            .animation(.spring(response: 0.5, dampingFraction: 0.72), value: player.isPlaying)
+    }
+
+    private func controlsColumn(_ t: Track) -> some View {
+        VStack(spacing: 18) {
+            titleRow(t)
+            progress(t)
+            transport(t)
+            VolumeSlider().frame(height: 34)
+            bottomRow(t)
         }
-        .foregroundStyle(.primary)
     }
 
-    private func info(_ t: Track) -> some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(t.title).font(.title2.weight(.bold)).lineLimit(2)
-                HStack(spacing: 8) {
-                    Text(t.artist).foregroundStyle(.secondary).lineLimit(1)
-                    SourceBadge(source: t.source)
-                }
+    private func titleRow(_ t: Track) -> some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t.title)
+                    .font(.system(size: 22, weight: .bold))
+                    .lineLimit(1)
+                Text(t.artist)
+                    .font(.system(size: 20))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .lineLimit(1)
             }
-            Spacer()
-            // ✕ — не показывать этот трек (скрыть и перейти к следующему)
-            Button { player.hideCurrent() } label: {
-                Image(systemName: "xmark").font(.title2.weight(.medium))
-            }
-            // + — в избранное / плейлист / очередь
-            AddToButton(track: t) {
-                Image(systemName: library.isFavorite(t) ? "checkmark.circle.fill" : "plus.circle")
-                    .font(.title)
-                    .foregroundStyle(library.isFavorite(t) ? Theme.accent : .primary)
+            Spacer(minLength: 8)
+            Button { library.toggleFavorite(t) } label: {
+                Image(systemName: library.isFavorite(t) ? "star.fill" : "star")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(library.isFavorite(t) ? Theme.accent : .white)
                     .symbolEffect(.bounce, value: library.isFavorite(t))
+                    .frame(width: 40, height: 40)
+            }
+            .accessibilityLabel("Избранное")
+            Menu { TrackMenuItems(track: t) } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 22, weight: .bold))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(.white.opacity(0.12)))
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(.white)
     }
 
     @ViewBuilder
-    private var scrubber: some View {
-        if player.current?.isLive == true {
+    private func progress(_ t: Track) -> some View {
+        if t.isLive {
             HStack(spacing: 8) {
                 Circle().fill(.red).frame(width: 8, height: 8)
-                Text("ПРЯМОЙ ЭФИР").font(.caption.weight(.heavy)).foregroundStyle(.white)
+                Text("ПРЯМОЙ ЭФИР").font(.caption.weight(.heavy))
                 Spacer()
+                SourceBadge(source: t.source)
             }
-            .frame(height: 36)
+            .foregroundStyle(.white)
+            .frame(height: 40)
         } else {
-            seekBar
-        }
-    }
-
-    private var seekBar: some View {
-        let total = max(player.duration, 1)
-        return VStack(spacing: 4) {
-            Slider(value: Binding(
-                get: { scrubbing ?? player.currentTime },
-                set: { scrubbing = $0 }
-            ), in: 0...total, onEditingChanged: { editing in
-                if !editing, let s = scrubbing { player.seek(to: s); scrubbing = nil }
-            })
-            .tint(.white)
-            HStack {
-                Text((scrubbing ?? player.currentTime).mmss)
-                Spacer()
-                Text("-" + max(total - (scrubbing ?? player.currentTime), 0).mmss)
+            let total = max(player.duration, 1)
+            let value = scrubbing ?? player.currentTime
+            VStack(spacing: 6) {
+                ScrubBar(value: value / total, isDragging: scrubbing != nil) { frac in
+                    scrubbing = frac * total
+                } onEnd: {
+                    if let s = scrubbing { player.seek(to: s) }
+                    scrubbing = nil
+                }
+                HStack {
+                    Text(value.mmss)
+                    Spacer()
+                    SourceBadge(source: t.source)
+                    Spacer()
+                    Text("−" + max(total - value, 0).mmss)
+                }
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
             }
-            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
     }
 
-    private var controls: some View {
-        let spoken = player.current?.isSpoken ?? false
-        return HStack {
-            if spoken {
+    private func transport(_ t: Track) -> some View {
+        HStack {
+            if t.isSpoken {
                 Button { player.cycleSpokenRate() } label: {
                     Text(String(format: "%gx", player.spokenRate))
                         .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(player.spokenRate == 1 ? .white.opacity(0.6) : Theme.accent)
                         .frame(width: 48, height: 48)
-                        .foregroundStyle(player.spokenRate == 1 ? .white.opacity(0.7) : Theme.accent)
                 }
-                .accessibilityLabel("Скорость")
             } else {
-                ControlIcon(system: "shuffle", active: player.shuffle, size: 22) { player.shuffle.toggle() }
-                    .accessibilityLabel("Перемешать")
+                ControlIcon(system: "shuffle", active: player.shuffle, size: 20) { player.shuffle.toggle() }
+                    .opacity(player.shuffle ? 1 : 0.6)
             }
             Spacer()
-            if spoken {
-                ControlIcon(system: "gobackward.15", size: 30) { player.skip(by: -15) }
+            if t.isSpoken {
+                ControlIcon(system: "gobackward.15", size: 32) { player.skip(by: -15) }
             } else {
-                ControlIcon(system: "backward.fill", size: 34) { player.previous() }
-                    .accessibilityLabel("Назад")
+                ControlIcon(system: "backward.fill", size: 36) { player.previous() }
             }
             Spacer()
-            PlayCircle(isPlaying: player.isPlaying, size: 78, isBuffering: player.isBuffering) { player.togglePlay() }
+            Button { player.togglePlay() } label: {
+                ZStack {
+                    if player.isBuffering {
+                        ProgressView().controlSize(.large).tint(.white)
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 52, weight: .black))
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                }
+                .frame(width: 84, height: 84)
+                .foregroundStyle(.white)
+                .contentShape(Circle())
+            }
+            .buttonStyle(PressScale())
+            .accessibilityLabel(player.isPlaying ? "Пауза" : "Играть")
             Spacer()
-            if spoken {
-                ControlIcon(system: "goforward.30", size: 30) { player.skip(by: 30) }
+            if t.isSpoken {
+                ControlIcon(system: "goforward.30", size: 32) { player.skip(by: 30) }
             } else {
-                ControlIcon(system: "forward.fill", size: 34) { player.next() }
-                    .accessibilityLabel("Вперёд")
+                ControlIcon(system: "forward.fill", size: 36) { player.next() }
             }
             Spacer()
             ControlIcon(system: player.repeatMode == .one ? "repeat.1" : "repeat",
-                        active: player.repeatMode != .off, size: 22) { player.cycleRepeat() }
-                .accessibilityLabel("Повтор")
+                        active: player.repeatMode != .off, size: 20) { player.cycleRepeat() }
+                .opacity(player.repeatMode == .off ? 0.6 : 1)
         }
     }
 
-    private func bottomBar(_ t: Track) -> some View {
-        let resolved = library.resolved(t)
-        return HStack(spacing: 20) {
-            Button { player.extendWithSimilar(seed: t) } label: {
-                Image(systemName: "dot.radiowaves.left.and.right")
+    private func bottomRow(_ t: Track) -> some View {
+        HStack {
+            AirPlayButton().frame(width: 44, height: 44)
+            Spacer()
+            Button { player.hideCurrent() } label: {
+                Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
             }
-            if resolved.isOffline {
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(Theme.accent)
-            } else if let p = library.downloads[t.id] {
-                ProgressView(value: p).progressViewStyle(.circular).controlSize(.small)
-            } else if t.downloadAllowed {
-                Button { library.download(t) } label: { Image(systemName: "arrow.down.circle") }
+            .accessibilityLabel("Не показывать трек")
+            Spacer()
+            AddToButton(track: t) {
+                Image(systemName: "plus.circle").font(.system(size: 22, weight: .semibold)).frame(width: 44, height: 44)
             }
             Spacer()
-            if let url = t.streamURL {
-                ShareLink(item: url, subject: Text(t.title), message: Text("\(t.title) — \(t.artist)")) {
-                    Image(systemName: "square.and.arrow.up")
+            if !t.isSpoken && !t.isLive {
+                Button { player.extendWithSimilar(seed: t) } label: {
+                    Image(systemName: "dot.radiowaves.left.and.right").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
                 }
+                .accessibilityLabel("Похожие")
+                Spacer()
             }
-            Button { showQueue = true } label: { Image(systemName: "list.bullet") }
+            Button { showQueue = true } label: {
+                Image(systemName: "list.bullet").font(.system(size: 22, weight: .semibold)).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Очередь")
         }
-        .font(.title3)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.white.opacity(0.75))
     }
+}
+
+/// Тонкая полоса прогресса, утолщается при перетаскивании (как в Apple Music).
+struct ScrubBar: View {
+    let value: Double
+    let isDragging: Bool
+    let onChange: (Double) -> Void
+    let onEnd: () -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            let frac = min(max(value, 0), 1)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.22))
+                Capsule().fill(.white.opacity(isDragging ? 1 : 0.85))
+                    .frame(width: max(g.size.width * frac, isDragging ? 10 : 6))
+            }
+            .frame(height: isDragging ? 12 : 7)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { v in onChange(min(max(v.location.x / g.size.width, 0), 1)) }
+                .onEnded { _ in onEnd() })
+            .animation(.spring(response: 0.25), value: isDragging)
+        }
+        .frame(height: 28)
+    }
+}
+
+/// Системный регулятор громкости.
+struct VolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let v = MPVolumeView(frame: .zero)
+        v.tintColor = .white
+        return v
+    }
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+}
+
+/// Кнопка AirPlay / вывода звука.
+struct AirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.tintColor = UIColor.white.withAlphaComponent(0.75)
+        v.activeTintColor = UIColor(Theme.accent)
+        v.prioritizesVideoDevices = false
+        return v
+    }
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
 }
 
 // MARK: - «+»: избранное, плейлисты, очередь
