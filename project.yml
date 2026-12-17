@@ -31,6 +31,8 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsForMedia: true
         NSMicrophoneUsageDescription: "Микрофон нужен, чтобы давать ассистенту голосовые команды."
         NSSpeechRecognitionUsageDescription: "Распознавание речи превращает голосовые команды в текст для ассистента."
     settings:

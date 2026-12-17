@@ -3,19 +3,67 @@ import Foundation
 // MARK: - Интернет-радио: radio-browser.info (тысячи станций, любые жанры, без ключа)
 
 struct RadioClient {
-    private let hosts = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"]
+    /// Известные зеркала каталога (de1 устарел). Список обновляется с сервера: /json/servers.
+    private static let seedHosts = [
+        "de2.api.radio-browser.info", "fi1.api.radio-browser.info", "de1.api.radio-browser.info",
+        "nl1.api.radio-browser.info", "at1.api.radio-browser.info", "all.api.radio-browser.info"
+    ]
+    private static let hostKey = "radio.workingHost"
+    private static let listKey = "radio.hosts"
 
+    private static var candidates: [String] {
+        var list: [String] = []
+        if let h = UserDefaults.standard.string(forKey: hostKey) { list.append(h) }
+        list += (UserDefaults.standard.stringArray(forKey: listKey) ?? []).shuffled()
+        list += seedHosts
+        var seen = Set<String>()
+        return list.filter { seen.insert($0).inserted }
+    }
+
+    /// Запрос к первому ответившему зеркалу; удачное запоминается, чтобы дальше идти сразу к нему.
     private func fetch(_ path: String, _ query: [String: String]) async throws -> [[String: Any]] {
-        var lastError: Error = APIError.message("Радио недоступно")
-        for host in hosts.shuffled() {
-            var c = URLComponents(string: host + path)!
+        var lastError: Error = APIError.message("Каталог радио недоступен")
+        for host in Self.candidates {
+            var c = URLComponents()
+            c.scheme = "https"
+            c.host = host
+            c.path = path
             c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+            guard let url = c.url else { continue }
             do {
-                let obj = try await JSON.fetch(c.url!, headers: ["User-Agent": "AboMusic/1.0"])
-                return obj as? [[String: Any]] ?? []
-            } catch { lastError = error }
+                var req = URLRequest(url: url, timeoutInterval: 8)
+                req.setValue("AboMusic/1.0", forHTTPHeaderField: "User-Agent")
+                let (data, resp) = try await URLSession.shared.data(for: req)
+                if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    throw APIError.badResponse(http.statusCode)
+                }
+                let list = (try JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                UserDefaults.standard.set(host, forKey: Self.hostKey)
+                Self.refreshMirrors(using: host)
+                return list
+            } catch {
+                lastError = error
+                if UserDefaults.standard.string(forKey: Self.hostKey) == host {
+                    UserDefaults.standard.removeObject(forKey: Self.hostKey)
+                }
+            }
         }
-        throw lastError
+        throw APIError.message("Каталог радио недоступен: \(lastError.localizedDescription)")
+    }
+
+    /// Раз в сутки обновляем список живых зеркал.
+    private static func refreshMirrors(using host: String) {
+        let key = "radio.mirrorsAt"
+        let last = UserDefaults.standard.double(forKey: key)
+        guard Date().timeIntervalSince1970 - last > 86400 else { return }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+        Task.detached {
+            guard let url = URL(string: "https://\(host)/json/servers"),
+                  let (data, _) = try? await URLSession.shared.data(from: url),
+                  let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return }
+            let names = arr.compactMap { $0["name"] as? String }.filter { $0.hasSuffix("radio-browser.info") }
+            if !names.isEmpty { UserDefaults.standard.set(Array(Set(names)), forKey: listKey) }
+        }
     }
 
     private var base: [String: String] {
@@ -44,8 +92,11 @@ struct RadioClient {
         guard let id = JSON.string(d["stationuuid"]),
               let name = JSON.string(d["name"])?.trimmingCharacters(in: .whitespacesAndNewlines),
               let stream = JSON.url(d["url_resolved"]) ?? JSON.url(d["url"]) else { return nil }
-        // Только https: iOS по умолчанию блокирует http-потоки.
-        guard stream.scheme == "https" else { return nil }
+        // Пропускаем станции, которые каталог пометил как неработающие или с битым сертификатом.
+        if let ok = d["lastcheckok"] as? Int, ok == 0 { return nil }
+        if let bad = d["ssl_error"] as? Int, bad == 1 { return nil }
+        // http-потоки разрешены для медиа (NSAllowsArbitraryLoadsForMedia), прочие схемы — нет.
+        guard stream.scheme == "https" || stream.scheme == "http" else { return nil }
         let tags = (JSON.string(d["tags"]) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         let country = JSON.string(d["country"]) ?? ""
         var art = JSON.url(d["favicon"])
