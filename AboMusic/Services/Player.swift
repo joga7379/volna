@@ -46,6 +46,10 @@ final class Player: ObservableObject {
     var upNext: [Track] { queue.indices.contains(index + 1) ? Array(queue[(index + 1)...]) : [] }
 
     private let player = AVPlayer()
+    /// Apple Music играет системный плеер; пока он активен, AVPlayer молчит.
+    private let am = AppleMusicEngine.shared
+    private var usingAM = false
+    private var amTimer: Timer?
     private var timeObserver: Any?
     private var itemObservers: [NSKeyValueObservation] = []
     private var endObserver: NSObjectProtocol?
@@ -55,6 +59,13 @@ final class Player: ObservableObject {
     private init() {
         configureSession()
         configureRemoteCommands()
+        am.onEnded = { [weak self] in self?.next(userInitiated: false) }
+        am.onChange = { [weak self] in self?.syncAM() }
+        am.onError = { [weak self] msg in
+            guard let self else { return }
+            self.error = msg
+            self.isBuffering = false
+        }
         player.automaticallyWaitsToMinimizeStalling = true
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
@@ -67,9 +78,10 @@ final class Player: ObservableObject {
         itemObservers.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             let status = p.timeControlStatus
             Task { @MainActor in
-                self?.isPlaying = status == .playing
-                self?.isBuffering = status == .waitingToPlayAtSpecifiedRate
-                self?.updateNowPlaying()
+                guard let self, !self.usingAM else { return }
+                self.isPlaying = status == .playing
+                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                self.updateNowPlaying()
             }
         })
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
@@ -122,6 +134,7 @@ final class Player: ObservableObject {
         Library.shared.hide(t)
         queue.remove(at: index)
         if queue.isEmpty {
+            stopAMIfNeeded()
             player.replaceCurrentItem(with: nil)
             index = 0
             updateNowPlaying()
@@ -130,7 +143,7 @@ final class Player: ObservableObject {
         if index >= queue.count {
             // Скрыли последний трек очереди: дописываем похожие или останавливаемся.
             index = queue.count - 1
-            player.pause()
+            pause()
             if AppSettings.shared.autoplaySimilar {
                 extendWithSimilar(seed: t, thenAdvance: true)
             } else {
@@ -184,13 +197,61 @@ final class Player: ObservableObject {
     }
 
     func togglePlay() {
+        if usingAM {
+            if isPlaying { am.pause() } else { am.resume() }
+            return
+        }
         if player.currentItem == nil, current != nil { loadCurrent(autoplay: true); return }
         isPlaying ? player.pause() : player.play()
     }
 
     func pause() {
+        if usingAM { am.pause(); return }
         player.pause()
         persistPosition()
+    }
+
+    // MARK: Apple Music
+
+    private func syncAM() {
+        guard usingAM else { return }
+        isPlaying = am.isPlaying
+        if am.isPlaying { isBuffering = false }
+        currentTime = am.time
+        if am.duration > 0 { duration = am.duration }
+    }
+
+    private func startAM(_ track: Track) {
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        usingAM = true
+        isBuffering = true
+        amTimer?.invalidate()
+        amTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.usingAM else { return }
+                self.syncAM()
+                self.am.checkEnded()
+            }
+        }
+        let id = track.sourceID
+        Task {
+            if let err = await AppleMusicEngine.authorize() {
+                self.error = err
+                self.isBuffering = false
+                return
+            }
+            guard self.current?.id == track.id else { return }
+            self.am.play(storeID: id)
+        }
+    }
+
+    private func stopAMIfNeeded() {
+        guard usingAM else { return }
+        usingAM = false
+        amTimer?.invalidate()
+        amTimer = nil
+        am.stop()
     }
 
     private func persistPosition() {
@@ -210,10 +271,14 @@ final class Player: ObservableObject {
         let i = steps.firstIndex(of: spokenRate) ?? 0
         spokenRate = steps[(i + 1) % steps.count]
     }
-    func resume() { if current != nil { player.play() } }
+    func resume() {
+        guard current != nil else { return }
+        if usingAM { am.resume() } else { player.play() }
+    }
 
     func next(userInitiated: Bool = true) {
         if !userInitiated, repeatMode == .one {
+            if usingAM, let t = current { startAM(t); return }
             seek(to: 0); player.play(); return
         }
         if index + 1 < queue.count {
@@ -225,7 +290,7 @@ final class Player: ObservableObject {
         } else if AppSettings.shared.autoplaySimilar, let seed = current {
             extendWithSimilar(seed: seed, thenAdvance: true)
         } else {
-            player.pause()
+            pause()
             seek(to: 0)
         }
     }
@@ -237,6 +302,11 @@ final class Player: ObservableObject {
     }
 
     func seek(to seconds: TimeInterval) {
+        if usingAM {
+            am.seek(to: seconds)
+            currentTime = seconds
+            return
+        }
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         currentTime = seconds
         updateNowPlaying()
@@ -263,7 +333,7 @@ final class Player: ObservableObject {
             let more = await Catalog.similar(to: seed).filter { !existing.contains($0.id) && !Library.shared.isHidden($0) }.prefix(15)
             guard !Task.isCancelled else { return }
             if more.isEmpty {
-                if thenAdvance { player.pause(); seek(to: 0) }
+                if thenAdvance { pause(); seek(to: 0) }
                 return
             }
             queue.append(contentsOf: more)
@@ -276,6 +346,20 @@ final class Player: ObservableObject {
     private func loadCurrent(autoplay: Bool) {
         guard let raw = current else { return }
         let track = Library.shared.resolved(raw)
+        if track.source == .appleMusic {
+            persistPosition()
+            error = nil
+            currentTime = 0
+            duration = track.duration
+            loadedTrack = track
+            startAM(track)
+            Library.shared.markPlayed(track)
+            if AppSettings.shared.autoplaySimilar, repeatMode == .off, index == queue.count - 1 {
+                extendWithSimilar(seed: track)
+            }
+            return
+        }
+        stopAMIfNeeded()
         let url: URL
         if let file = Library.shared.fileURL(for: track) {
             url = file
@@ -353,6 +437,8 @@ final class Player: ObservableObject {
     }
 
     private func updateNowPlaying() {
+        // Для Apple Music экран блокировки ведёт системный плеер.
+        if usingAM { return }
         guard let t = current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return

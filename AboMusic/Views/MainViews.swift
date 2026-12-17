@@ -357,6 +357,8 @@ struct AssistantView: View {
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
+    @State private var amStatus: String?
+    @State private var amChecking = false
 
     var body: some View {
         Form {
@@ -372,6 +374,22 @@ struct SettingsView: View {
             } header: { Text("Ассистент") } footer: {
                 Text("Ключ для \(settings.aiProvider.title): \(settings.aiProvider.keyHint). У каждого провайдера свой ключ, все хранятся только на этом iPhone, в Keychain.")
             }
+
+            Section {
+                Toggle("Apple Music", isOn: $settings.appleMusicEnabled)
+                    .onChange(of: settings.appleMusicEnabled) { if settings.appleMusicEnabled { checkAppleMusic() } }
+                if settings.appleMusicEnabled {
+                    HStack {
+                        if amChecking { ProgressView() }
+                        Text(amStatus ?? "Проверяю доступ…")
+                            .foregroundStyle(amStatus == "Подключено: полные треки по твоей подписке" ? Theme.accent : Theme.secondary)
+                    }
+                    Button("Проверить ещё раз") { checkAppleMusic() }
+                }
+            } header: { Text("Apple Music") } footer: {
+                Text("Полный каталог Apple Music — российская и западная музыка — по твоей подписке. Играет системный плеер iOS, ключи не нужны. У друзей без подписки треки Apple Music не играют.")
+            }
+            .onAppear { if settings.appleMusicEnabled { checkAppleMusic() } }
 
             Section {
                 Toggle("Похожие после конца очереди", isOn: $settings.autoplaySimilar)
@@ -403,8 +421,20 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.black)
         .navigationTitle("Настройки")
+
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() }.fontWeight(.semibold) }
+        }
+    }
+}
+
+extension SettingsView {
+    func checkAppleMusic() {
+        amChecking = true
+        Task {
+            let err = await AppleMusicEngine.authorize()
+            amStatus = err ?? "Подключено: полные треки по твоей подписке"
+            amChecking = false
         }
     }
 }

@@ -84,7 +84,9 @@ final class Assistant: ObservableObject {
         return """
         Ты — музыкальный ассистент в iOS-плеере «АбоМьюзик». Отвечай по-русски, коротко (1–2 предложения), дружелюбно.
         Каталоги: Audius (независимые артисты, много хип-хопа, электроники, битов), Jamendo (музыка под Creative Commons), интернет-радио (тысячи живых станций по жанрам) и личные файлы пользователя.
-        Мейнстримных артистов с крупных лейблов в каталогах обычно нет — если не нашёл, честно скажи и предложи похожее по настроению.
+        \(AppSettings.shared.appleMusicEnabled
+            ? "Подключён Apple Music (полный каталог, в том числе российский и западный мейнстрим) — для известных артистов ищи в нём (source=apple_music)."
+            : "Мейнстримных артистов с крупных лейблов в каталогах обычно нет — если не нашёл, честно скажи и предложи похожее по настроению.")
         Всегда используй инструменты, чтобы найти и включить музыку, а не просто советуй. Для «сета» или «плейлиста» ищи несколькими запросами,
         собирай 10–20 треков и учитывай длительность, если пользователь назвал время. Включай только треки с id из результатов инструментов.
         \(now)
@@ -109,7 +111,7 @@ final class Assistant: ObservableObject {
              description: "Поиск треков в Audius и Jamendo (или живых радиостанций, source=radio) по запросу: название, артист, жанр, настроение (лучше на английском: 'lofi', 'phonk', 'trap beat').",
              properties: [
                 "query": ["type": "string"],
-                "source": ["type": "string", "enum": ["all", "audius", "jamendo", "radio"]] as [String: Any]
+                "source": ["type": "string", "enum": ["all", "apple_music", "audius", "jamendo", "radio"]] as [String: Any]
              ],
              required: ["query"]),
         Tool(name: "get_trending",
@@ -175,7 +177,8 @@ final class Assistant: ObservableObject {
                 let list = ((try? await Catalog.radio.byTag(q)) ?? []) + ((try? await Catalog.radio.search(q)) ?? [])
                 result = ["tracks": summarize(list)]
             } else {
-                let sources: Set<TrackSource> = src == "audius" ? [.audius] : src == "jamendo" ? [.jamendo] : [.audius, .jamendo]
+                let sources: Set<TrackSource> = src == "audius" ? [.audius] : src == "jamendo" ? [.jamendo]
+                    : src == "apple_music" ? [.appleMusic] : [.appleMusic, .audius, .jamendo]
                 let r = await Catalog.search(q, sources: sources)
                 result = ["tracks": summarize(r.tracks), "errors": r.errors]
             }

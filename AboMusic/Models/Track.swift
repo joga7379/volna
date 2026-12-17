@@ -4,6 +4,7 @@ import Foundation
 enum TrackSource: String, Codable, CaseIterable, Identifiable {
     case audius
     case jamendo
+    case appleMusic
     case archive
     case radio
     case podcast
@@ -16,6 +17,7 @@ enum TrackSource: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .audius: return "Audius"
         case .jamendo: return "Jamendo"
+        case .appleMusic: return "Apple Music"
         case .archive: return "Internet Archive"
         case .radio: return "Радио"
         case .podcast: return "Подкаст"

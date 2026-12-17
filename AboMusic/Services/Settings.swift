@@ -94,6 +94,10 @@ final class AppSettings: ObservableObject {
     @Published var autoplaySimilar: Bool {
         didSet { UserDefaults.standard.set(autoplaySimilar, forKey: "autoplaySimilar") }
     }
+    /// Apple Music по подписке пользователя (полные треки через системный плеер).
+    @Published var appleMusicEnabled: Bool {
+        didSet { UserDefaults.standard.set(appleMusicEnabled, forKey: "appleMusicEnabled") }
+    }
     @Published var speakReplies: Bool {
         didSet { UserDefaults.standard.set(speakReplies, forKey: "speakReplies") }
     }
@@ -135,5 +139,6 @@ final class AppSettings: ObservableObject {
         audiusBearer = Keychain.get("audiusBearer") ?? ""
         autoplaySimilar = d.object(forKey: "autoplaySimilar") as? Bool ?? true
         speakReplies = d.object(forKey: "speakReplies") as? Bool ?? false
+        appleMusicEnabled = d.object(forKey: "appleMusicEnabled") as? Bool ?? false
     }
 }

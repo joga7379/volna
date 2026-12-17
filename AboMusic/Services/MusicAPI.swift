@@ -222,19 +222,24 @@ enum Catalog {
     static var jamendo: JamendoClient { JamendoClient(clientID: AppSettings.shared.effectiveJamendoClientID) }
     static let radio = RadioClient()
     static let archive = ArchiveClient()
+    static let appleMusic = AppleMusicClient()
+    static var appleMusicEnabled: Bool { AppSettings.shared.appleMusicEnabled }
     static let podcasts = PodcastClient()
     static let books = LibriVoxClient()
 
     /// Ищет параллельно в Audius и Jamendo, смешивает результаты.
     /// Ошибка одного источника не ломает выдачу другого.
-    static func search(_ query: String, sources: Set<TrackSource> = [.audius, .jamendo]) async -> (tracks: [Track], errors: [String]) {
+    static func search(_ query: String, sources: Set<TrackSource> = [.appleMusic, .audius, .jamendo]) async -> (tracks: [Track], errors: [String]) {
         let a = audius, j = jamendo
         async let aRes: Result<[Track], Error> = sources.contains(.audius)
             ? capture { try await a.search(query) } : .success([])
         let useJamendo = sources.contains(.jamendo) && jamendoEnabled
         async let jRes: Result<[Track], Error> = useJamendo
             ? capture { try await j.search(query) } : .success([])
-        let results = await [("Audius", aRes), ("Jamendo", jRes)]
+        let am = appleMusic, useAM = appleMusicEnabled && sources.contains(.appleMusic)
+        async let amRes: Result<[Track], Error> = useAM
+            ? capture { try await am.search(query, limit: 25) } : .success([])
+        let results = await [("Apple Music", amRes), ("Audius", aRes), ("Jamendo", jRes)]
         var lists: [[Track]] = []
         var errors: [String] = []
         for (name, r) in results {
@@ -258,6 +263,12 @@ enum Catalog {
             return (try? await radio.byTag(track.genre ?? "music")) ?? []
         case .archive:
             return (try? await audius.trending(genre: track.genre, time: "month")) ?? []
+        case .appleMusic:
+            // Похожее: другие песни артиста и того же жанра в каталоге Apple Music.
+            let byArtist = (try? await appleMusic.search(track.artist, limit: 25)) ?? []
+            let byGenre = track.genre.map { g in Task { (try? await appleMusic.search(g, limit: 25)) ?? [] } }
+            let genreList = await byGenre?.value ?? []
+            return interleave([byArtist.shuffled(), genreList.shuffled()]).filter { $0.id != track.id }
         case .podcast, .audiobook:
             return []
         case .local:

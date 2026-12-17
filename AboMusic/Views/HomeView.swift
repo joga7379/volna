@@ -19,6 +19,8 @@ struct HomeView: View {
     @State private var radioWorld: [Track] = []
     @State private var hitsRu: [Track] = []
     @State private var hitsWest: [Track] = []
+    @State private var amRu: [Track] = []
+    @State private var amWorld: [Track] = []
     @State private var shows: [PodcastShow] = []
     @State private var booksRu: [AudiobookRef] = []
     @State private var booksNew: [AudiobookRef] = []
@@ -98,11 +100,24 @@ struct HomeView: View {
     // MARK: Все
 
     @ViewBuilder
+    private var appleMusicRows: some View {
+        if settings.appleMusicEnabled {
+            if !amRu.isEmpty {
+                section("Apple Music · Топ России") { TrackCarousel(tracks: amRu, cardSize: card, contextID: "am:ru") }
+            }
+            if !amWorld.isEmpty {
+                section("Apple Music · Топ мира") { TrackCarousel(tracks: amWorld, cardSize: card, contextID: "am:us") }
+            }
+        }
+    }
+
+    @ViewBuilder
     private var allContent: some View {
         if settings.audiusHeaders.isEmpty {
             setupCard
         }
         quickGrid
+        appleMusicRows
         mixesSection
         stationsSection
         trendingSection
@@ -267,6 +282,7 @@ struct HomeView: View {
         }
         .buttonStyle(PressScale())
         .padding(.horizontal, 16)
+        appleMusicRows
         mixesSection
         trendingSection
         archiveRow
@@ -459,6 +475,10 @@ struct HomeView: View {
         }
         switch filter {
         case .all, .music:
+            if settings.appleMusicEnabled && (force || amRu.isEmpty) {
+                amRu = (try? await Catalog.appleMusic.chart("ru")) ?? amRu
+                amWorld = (try? await Catalog.appleMusic.chart("us")) ?? amWorld
+            }
             if force || audiusTrending.isEmpty {
                 do { audiusTrending = try await Catalog.audius.trending(genre: genre) }
                 catch { errors.append("Audius: \(error.localizedDescription)") }

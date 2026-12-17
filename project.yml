@@ -31,6 +31,7 @@ targets:
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false
+        NSAppleMusicUsageDescription: "Доступ к Apple Music нужен, чтобы играть полные треки по твоей подписке."
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsForMedia: true
         NSMicrophoneUsageDescription: "Микрофон нужен, чтобы давать ассистенту голосовые команды."
