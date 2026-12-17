@@ -40,7 +40,7 @@ struct Artwork: View {
 
 // MARK: - Кнопки
 
-/// Главная кнопка Play/Pause: белый круг, чёрный значок — видно на любом фоне.
+/// Кнопка Play/Pause без заливки — только крупный белый значок, как в Apple Music.
 struct PlayCircle: View {
     let isPlaying: Bool
     var size: CGFloat = 64
@@ -50,18 +50,17 @@ struct PlayCircle: View {
     var body: some View {
         Button(action: action) {
             ZStack {
-                Circle().fill(.white).frame(width: size, height: size)
-                    .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
                 if isBuffering {
-                    ProgressView().tint(.black)
+                    ProgressView().tint(.white)
                 } else {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: size * 0.4, weight: .black))
-                        .foregroundStyle(.black)
-                        .offset(x: isPlaying ? 0 : size * 0.03)
+                        .font(.system(size: size * 0.6, weight: .black))
+                        .foregroundStyle(.white)
                         .contentTransition(.symbolEffect(.replace))
                 }
             }
+            .frame(width: size, height: size)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
         .accessibilityLabel(isPlaying ? "Пауза" : "Играть")

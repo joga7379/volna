@@ -257,52 +257,44 @@ struct NowPlayingView: View {
         }
     }
 
+    /// Назад / Play / Вперёд стоят компактной группой по центру (под большой палец),
+    /// перемешивание и повтор — по краям, как в Apple Music.
     private func transport(_ t: Track) -> some View {
-        HStack {
-            if t.isSpoken {
-                Button { player.cycleSpokenRate() } label: {
-                    Text(String(format: "%gx", player.spokenRate))
-                        .font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(player.spokenRate == 1 ? .white.opacity(0.6) : Theme.accent)
-                        .frame(width: 48, height: 48)
-                }
-            } else {
-                ControlIcon(system: "shuffle", active: player.shuffle, size: 20) { player.shuffle.toggle() }
-                    .opacity(player.shuffle ? 1 : 0.6)
-            }
-            Spacer()
-            if t.isSpoken {
-                ControlIcon(system: "gobackward.15", size: 32) { player.skip(by: -15) }
-            } else {
-                ControlIcon(system: "backward.fill", size: 36) { player.previous() }
-            }
-            Spacer()
-            Button { player.togglePlay() } label: {
-                ZStack {
-                    if player.isBuffering {
-                        ProgressView().controlSize(.large).tint(.white)
-                    } else {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 52, weight: .black))
-                            .contentTransition(.symbolEffect(.replace))
+        HStack(spacing: 0) {
+            Group {
+                if t.isSpoken {
+                    Button { player.cycleSpokenRate() } label: {
+                        Text(String(format: "%gx", player.spokenRate))
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundStyle(player.spokenRate == 1 ? .white.opacity(0.55) : Theme.accent)
+                            .frame(width: 44, height: 44)
                     }
+                } else {
+                    ControlIcon(system: "shuffle", active: player.shuffle, size: 18) { player.shuffle.toggle() }
+                        .opacity(player.shuffle ? 1 : 0.55)
                 }
-                .frame(width: 84, height: 84)
-                .foregroundStyle(.white)
-                .contentShape(Circle())
             }
-            .buttonStyle(PressScale())
-            .accessibilityLabel(player.isPlaying ? "Пауза" : "Играть")
-            Spacer()
-            if t.isSpoken {
-                ControlIcon(system: "goforward.30", size: 32) { player.skip(by: 30) }
-            } else {
-                ControlIcon(system: "forward.fill", size: 36) { player.next() }
+            Spacer(minLength: 4)
+            HStack(spacing: 30) {
+                if t.isSpoken {
+                    ControlIcon(system: "gobackward.15", size: 30) { player.skip(by: -15) }
+                } else {
+                    ControlIcon(system: "backward.fill", size: 32) { player.previous() }
+                        .accessibilityLabel("Назад")
+                }
+                PlayCircle(isPlaying: player.isPlaying, size: 76, isBuffering: player.isBuffering) { player.togglePlay() }
+                if t.isSpoken {
+                    ControlIcon(system: "goforward.30", size: 30) { player.skip(by: 30) }
+                } else {
+                    ControlIcon(system: "forward.fill", size: 32) { player.next() }
+                        .accessibilityLabel("Вперёд")
+                }
             }
-            Spacer()
+            Spacer(minLength: 4)
             ControlIcon(system: player.repeatMode == .one ? "repeat.1" : "repeat",
-                        active: player.repeatMode != .off, size: 20) { player.cycleRepeat() }
-                .opacity(player.repeatMode == .off ? 0.6 : 1)
+                        active: player.repeatMode != .off, size: 18) { player.cycleRepeat() }
+                .opacity(player.repeatMode == .off ? 0.55 : 1)
+                .accessibilityLabel("Повтор")
         }
     }
 
