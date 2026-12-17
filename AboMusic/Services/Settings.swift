@@ -102,6 +102,13 @@ final class AppSettings: ObservableObject {
     var effectiveJamendoClientID: String { jamendoClientID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Заголовки для Audius: ключ и токен с api.audius.co/plans.
+    /// Ключ ассистента: введённый в настройках, иначе вписанный в личную сборку (только для Gemini).
+    var effectiveAIKey: String {
+        let k = aiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !k.isEmpty || aiProvider != .gemini { return k }
+        return ((Bundle.main.object(forInfoDictionaryKey: "AboGeminiKey") as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// Если в настройках пусто — берём ключи, вписанные в личную сборку (Info.plist).
     var audiusHeaders: [String: String] {
         var h: [String: String] = [:]
@@ -117,7 +124,9 @@ final class AppSettings: ObservableObject {
 
     private init() {
         let d = UserDefaults.standard
-        let provider = AIProvider(rawValue: d.string(forKey: "aiProvider") ?? "") ?? .anthropic
+        // Если в личную сборку вписан ключ Gemini и провайдер ещё не выбирали — стартуем с Gemini.
+        let hasBundledGemini = !((Bundle.main.object(forInfoDictionaryKey: "AboGeminiKey") as? String) ?? "").isEmpty
+        let provider = AIProvider(rawValue: d.string(forKey: "aiProvider") ?? "") ?? (hasBundledGemini ? .gemini : .anthropic)
         aiProvider = provider
         aiModel = d.string(forKey: "aiModel.\(provider.rawValue)") ?? d.string(forKey: "aiModel") ?? provider.defaultModel
         aiKey = Keychain.get(provider.keychainName) ?? ""

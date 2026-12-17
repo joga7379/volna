@@ -34,7 +34,7 @@ final class Assistant: ObservableObject {
         guard !trimmed.isEmpty, !isThinking else { return }
         let settings = AppSettings.shared
         messages.append(Message(role: .user, text: trimmed))
-        guard !settings.aiKey.isEmpty else {
+        guard !settings.effectiveAIKey.isEmpty else {
             messages.append(Message(role: .assistant, text: "Добавь ключ API в Настройках (вкладка «Ещё»), и я заработаю."))
             return
         }
@@ -289,7 +289,7 @@ final class Assistant: ObservableObject {
                 "messages": history
             ]
             let resp = try await post("https://api.anthropic.com/v1/messages", body: body, headers: [
-                "x-api-key": s.aiKey,
+                "x-api-key": s.effectiveAIKey,
                 "anthropic-version": "2023-06-01"
             ])
             let content = resp["content"] as? [[String: Any]] ?? []
@@ -326,7 +326,7 @@ final class Assistant: ObservableObject {
                 "tools": toolDefs
             ]
             let resp = try await post(url, body: body, headers: [
-                "Authorization": "Bearer \(s.aiKey)"
+                "Authorization": "Bearer \(s.effectiveAIKey)"
             ])
             guard let choice = (resp["choices"] as? [[String: Any]])?.first,
                   let msg = choice["message"] as? [String: Any] else { throw APIError.message("Пустой ответ модели") }
@@ -381,7 +381,7 @@ final class Assistant: ObservableObject {
                 "contents": history,
                 "tools": [["functionDeclarations": decls]]
             ]
-            let resp = try await post(url, body: body, headers: ["x-goog-api-key": s.aiKey.trimmingCharacters(in: .whitespacesAndNewlines)])
+            let resp = try await post(url, body: body, headers: ["x-goog-api-key": s.effectiveAIKey])
             guard let cand = (resp["candidates"] as? [[String: Any]])?.first,
                   let content = cand["content"] as? [String: Any] else {
                 let reason = ((resp["promptFeedback"] as? [String: Any])?["blockReason"] as? String) ?? "пустой ответ"
