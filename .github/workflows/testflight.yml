@@ -10,17 +10,15 @@ on:
         type: boolean
         default: true
 
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
 concurrency:
   group: ios-build
   cancel-in-progress: true
 
 jobs:
-  ping:
-    name: Проверка раннеров
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Actions работают"
-
   compile:
     name: Проверка компиляции (без подписи)
     runs-on: macos-26-intel
