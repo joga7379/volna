@@ -41,12 +41,8 @@ struct MiniPlayer: View {
                 }
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 6)
-                GeometryReader { g in
-                    Capsule().fill(.white.opacity(0.15))
-                    Capsule().fill(Theme.accent)
-                        .frame(width: player.duration > 0 ? g.size.width * min(player.currentTime / player.duration, 1) : 0)
-                }
-                .frame(height: 3)
+                MiniProgressLine(progress: player.progress)
+                    .frame(height: 3)
                 .padding(.horizontal, 12).padding(.bottom, 6)
             }
             .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.11)))
@@ -263,25 +259,7 @@ struct NowPlayingView: View {
             .foregroundStyle(.white)
             .frame(height: 40)
         } else {
-            let total = max(player.duration, 1)
-            let value = scrubbing ?? player.currentTime
-            VStack(spacing: 6) {
-                ScrubBar(value: value / total, isDragging: scrubbing != nil) { frac in
-                    scrubbing = frac * total
-                } onEnd: {
-                    if let s = scrubbing { player.seek(to: s) }
-                    scrubbing = nil
-                }
-                HStack {
-                    Text(value.mmss)
-                    Spacer()
-                    SourceBadge(source: t.source)
-                    Spacer()
-                    Text("−" + max(total - value, 0).mmss)
-                }
-                .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.55))
-            }
+            SeekSection(progress: player.progress, source: t.source)
         }
     }
 
@@ -352,6 +330,47 @@ struct NowPlayingView: View {
             .accessibilityLabel("Очередь")
         }
         .foregroundStyle(.white.opacity(0.75))
+    }
+}
+
+/// Полоса прогресса мини-плеера (обновляется сама, не трогая остальной экран).
+struct MiniProgressLine: View {
+    @ObservedObject var progress: PlaybackProgress
+    var body: some View {
+        GeometryReader { g in
+            Capsule().fill(.white.opacity(0.15))
+            Capsule().fill(Theme.accent)
+                .frame(width: progress.duration > 0 ? g.size.width * min(progress.currentTime / progress.duration, 1) : 0)
+        }
+    }
+}
+
+/// Перемотка и таймеры полноэкранного плеера.
+struct SeekSection: View {
+    @ObservedObject var progress: PlaybackProgress
+    let source: TrackSource
+    @State private var scrubbing: Double?
+
+    var body: some View {
+        let total = max(progress.duration, 1)
+        let value = scrubbing ?? progress.currentTime
+        VStack(spacing: 6) {
+            ScrubBar(value: value / total, isDragging: scrubbing != nil) { frac in
+                scrubbing = frac * total
+            } onEnd: {
+                if let s = scrubbing { Player.shared.seek(to: s) }
+                scrubbing = nil
+            }
+            HStack {
+                Text(value.mmss)
+                Spacer()
+                SourceBadge(source: source)
+                Spacer()
+                Text("−" + max(total - value, 0).mmss)
+            }
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.55))
+        }
     }
 }
 

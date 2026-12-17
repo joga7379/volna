@@ -21,6 +21,9 @@ struct HomeView: View {
     @State private var booksRu: [AudiobookRef] = []
     @State private var booksNew: [AudiobookRef] = []
     @State private var archiveAlbums: [ArchiveAlbum] = []
+    /// Миксы и станции фиксируются при загрузке, а не пересчитываются на каждой перерисовке.
+    @State private var mixGenres: [String] = []
+    @State private var stationArtists: [Library.ArtistSeed] = []
     @State private var errors: [String] = []
     @State private var stationLoading: String?
     @State private var showSettings = false
@@ -159,10 +162,21 @@ struct HomeView: View {
         .padding(.horizontal, 16)
     }
 
-    private var mixGenres: [String] {
+    private func computeMixGenres() -> [String] {
         var g = Array(library.topGenres.prefix(6))
         for d in ["Hip-Hop/Rap", "Electronic", "Lo-Fi", "Rock", "R&B/Soul", "Pop"] where g.count < 6 && !g.contains(d) { g.append(d) }
         return g
+    }
+
+    private func computeStations() -> [Library.ArtistSeed] {
+        var artists = Array(library.topArtists.prefix(8))
+        if artists.count < 6 {
+            var seen = Set(artists.map(\.name))
+            for t in audiusTrending where artists.count < 8 && seen.insert(t.artist).inserted {
+                artists.append(Library.ArtistSeed(name: t.artist, seed: t))
+            }
+        }
+        return artists
     }
 
     private var mixesSection: some View {
@@ -184,13 +198,7 @@ struct HomeView: View {
     }
 
     private var stationsSection: some View {
-        var artists = Array(library.topArtists.prefix(8))
-        if artists.count < 6 {
-            var seen = Set(artists.map(\.name))
-            for t in audiusTrending where artists.count < 8 && seen.insert(t.artist).inserted {
-                artists.append(Library.ArtistSeed(name: t.artist, seed: t))
-            }
-        }
+        let artists = stationArtists
         return Group {
             if !artists.isEmpty {
                 section("Рекомендуемые станции") {
@@ -437,6 +445,10 @@ struct HomeView: View {
 
     private func load(force: Bool) async {
         errors = []
+        defer {
+            if force || mixGenres.isEmpty { mixGenres = computeMixGenres() }
+            if force || stationArtists.count < 6 { stationArtists = computeStations() }
+        }
         switch filter {
         case .all, .music:
             if force || audiusTrending.isEmpty {

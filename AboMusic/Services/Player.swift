@@ -3,6 +3,14 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
+/// Время воспроизведения отдельно от плеера: оно меняется дважды в секунду,
+/// и на него подписаны только полоса прогресса и таймеры — остальной интерфейс не перерисовывается.
+@MainActor
+final class PlaybackProgress: ObservableObject {
+    @Published var currentTime: TimeInterval = 0
+    @Published var duration: TimeInterval = 0
+}
+
 @MainActor
 final class Player: ObservableObject {
     static let shared = Player()
@@ -13,8 +21,13 @@ final class Player: ObservableObject {
     @Published private(set) var index: Int = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var isBuffering = false
-    @Published private(set) var currentTime: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
+    let progress = PlaybackProgress()
+    private(set) var currentTime: TimeInterval = 0 {
+        didSet { if progress.currentTime != currentTime { progress.currentTime = currentTime } }
+    }
+    private(set) var duration: TimeInterval = 0 {
+        didSet { if progress.duration != duration { progress.duration = duration } }
+    }
     @Published var shuffle = false
     @Published var repeatMode: RepeatMode = .off
     @Published var error: String?

@@ -193,7 +193,8 @@ final class Library: ObservableObject {
         var score: [String: Int] = [:]
         for t in favoriteTracks where !t.isSpoken && !t.isLive { if let g = t.genre, !g.isEmpty { score[g, default: 0] += 3 } }
         for t in recentTracks.prefix(100) where !t.isSpoken && !t.isLive { if let g = t.genre, !g.isEmpty { score[g, default: 0] += 1 } }
-        return score.sorted { $0.value > $1.value }.map(\.key)
+        // При равных очках — по алфавиту, чтобы порядок не прыгал.
+        return score.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
     }
 
     struct ArtistSeed: Identifiable {
@@ -214,7 +215,7 @@ final class Library: ObservableObject {
             score[t.artist, default: 0] += 1
             if seed[t.artist] == nil { seed[t.artist] = t }
         }
-        let ranked = score.sorted { $0.value > $1.value }.map { $0.key }
+        let ranked = score.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map { $0.key }
         return ranked.compactMap { name in seed[name].map { ArtistSeed(name: name, seed: $0) } }
     }
 
