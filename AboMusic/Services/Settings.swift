@@ -101,10 +101,14 @@ final class AppSettings: ObservableObject {
     var effectiveJamendoClientID: String { jamendoClientID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Заголовки для Audius: ключ и токен с api.audius.co/plans.
+    /// Если в настройках пусто — берём ключи, вписанные в личную сборку (Info.plist).
     var audiusHeaders: [String: String] {
         var h: [String: String] = [:]
-        let key = audiusAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        let bearer = audiusBearer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bundled = { (k: String) in (Bundle.main.object(forInfoDictionaryKey: k) as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        var key = audiusAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        var bearer = audiusBearer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if key.isEmpty { key = bundled("AboAudiusKey") }
+        if bearer.isEmpty { bearer = bundled("AboAudiusBearer") }
         if !key.isEmpty { h["x-api-key"] = key }
         if !bearer.isEmpty { h["Authorization"] = "Bearer \(bearer)" }
         return h

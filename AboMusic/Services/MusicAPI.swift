@@ -221,6 +221,7 @@ enum Catalog {
     static var jamendoEnabled: Bool { !AppSettings.shared.effectiveJamendoClientID.isEmpty }
     static var jamendo: JamendoClient { JamendoClient(clientID: AppSettings.shared.effectiveJamendoClientID) }
     static let radio = RadioClient()
+    static let archive = ArchiveClient()
     static let podcasts = PodcastClient()
     static let books = LibriVoxClient()
 
@@ -255,6 +256,8 @@ enum Catalog {
             return list.filter { $0.id != track.id }.shuffled()
         case .radio:
             return (try? await radio.byTag(track.genre ?? "music")) ?? []
+        case .archive:
+            return (try? await audius.trending(genre: track.genre, time: "month")) ?? []
         case .podcast, .audiobook:
             return []
         case .local:
@@ -290,10 +293,21 @@ enum Catalog {
 
     /// Микс по жанру из обоих каталогов.
     static func mix(genre: String) async -> [Track] {
-        let a = audius, j = jamendo, tag = jamendoTag(for: genre)
+        let a = audius, j = jamendo, ia = archive, tag = jamendoTag(for: genre), useJ = jamendoEnabled
         async let aa: [Track] = (try? await a.trending(genre: genre, time: "month")) ?? []
-        async let jj: [Track] = (try? await j.popular(tags: tag)) ?? []
-        return Library.shared.visible(interleave([await aa, await jj]).shuffled())
+        async let jj: [Track] = useJ ? ((try? await j.popular(tags: tag)) ?? []) : []
+        async let arch: [Track] = archiveSample(ia, tag: tag)
+        return Library.shared.visible(interleave([await aa, await jj, await arch]).shuffled())
+    }
+
+    /// Несколько треков из популярных альбомов архива по жанру.
+    nonisolated static func archiveSample(_ ia: ArchiveClient, tag: String) async -> [Track] {
+        guard let albums = try? await ia.albums(genre: tag) else { return [] }
+        var out: [Track] = []
+        for album in albums.shuffled().prefix(3) {
+            if let t = try? await ia.tracks(of: album) { out += t.shuffled().prefix(5) }
+        }
+        return out
     }
 
     /// Станция по артисту: похожие треки + другие треки этого артиста.

@@ -10,6 +10,7 @@ struct CollectionSpec: Hashable {
         case radio(String?)
         case podcast(PodcastShow)
         case audiobook(AudiobookRef)
+        case archive(ArchiveAlbum)
     }
 
     let kind: Kind
@@ -28,6 +29,7 @@ struct CollectionSpec: Hashable {
         case .radio(let tag): return "radio:\(tag ?? "top")"
         case .podcast(let s): return "podcast:\(s.id)"
         case .audiobook(let b): return "book:\(b.id)"
+        case .archive(let a): return "archive:\(a.id)"
         }
     }
 
@@ -45,13 +47,14 @@ struct CollectionSpec: Hashable {
         case .radio: return "antenna.radiowaves.left.and.right"
         case .podcast: return "mic.fill"
         case .audiobook: return "book.fill"
+        case .archive: return "opticaldisc.fill"
         }
     }
 
     /// Подборки, которые собираются из сети при открытии.
     var isRemote: Bool {
         switch kind {
-        case .newReleases, .discovery, .mix, .radio, .podcast, .audiobook: return true
+        case .newReleases, .discovery, .mix, .radio, .podcast, .audiobook, .archive: return true
         default: return false
         }
     }
@@ -60,6 +63,7 @@ struct CollectionSpec: Hashable {
         switch kind {
         case .podcast(let s): return s.artworkURL
         case .audiobook(let b): return b.artworkURL
+        case .archive(let a): return a.artworkURL
         default: return nil
         }
     }
@@ -79,6 +83,7 @@ struct CollectionSpec: Hashable {
         case .radio(let tag): return tag.map { "Радио: \($0)" } ?? "Популярное радио"
         case .podcast(let s): return s.title
         case .audiobook(let b): return b.title
+        case .archive(let a): return a.title
         }
     }
 
@@ -86,7 +91,7 @@ struct CollectionSpec: Hashable {
         switch kind {
         case .newReleases: return "Свежие релизы Jamendo и взлёты недели на Audius"
         case .discovery: return "Новое по твоим жанрам — без того, что ты уже слушал"
-        case .mix: return "Audius + Jamendo, собирается заново при каждом открытии"
+        case .mix: return "Audius, Jamendo и Internet Archive — собирается заново при каждом открытии"
         case .favorites: return "Всё, что ты отметил"
         case .recents: return "История прослушивания"
         case .offline: return "Играет без интернета"
@@ -96,6 +101,7 @@ struct CollectionSpec: Hashable {
         case .radio: return "Живые станции со всего мира · radio-browser.info"
         case .podcast(let s): return s.author
         case .audiobook(let b): return "\(b.author) · LibriVox, общественное достояние"
+        case .archive(let a): return "\(a.creator) · Internet Archive"
         }
     }
 
@@ -230,6 +236,7 @@ struct CollectionView: View {
                 if let tag { loaded = try await Catalog.radio.byTag(tag) } else { loaded = try await Catalog.radio.top() }
             case .podcast(let show): loaded = try await Catalog.podcasts.episodes(of: show)
             case .audiobook(let book): loaded = try await Catalog.books.chapters(of: book)
+            case .archive(let album): loaded = try await Catalog.archive.tracks(of: album)
             default: break
             }
         } catch {

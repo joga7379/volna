@@ -13,6 +13,7 @@ struct SearchView: View {
     @State private var tracks: [Track] = []
     @State private var shows: [PodcastShow] = []
     @State private var books: [AudiobookRef] = []
+    @State private var albums: [ArchiveAlbum] = []
     @State private var errors: [String] = []
     @State private var searching = false
 
@@ -33,7 +34,7 @@ struct SearchView: View {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.black)
             } else if query.isEmpty {
                 ideasView.listRowBackground(Color.black).listRowSeparator(.hidden)
-            } else if tracks.isEmpty && shows.isEmpty && books.isEmpty {
+            } else if tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty {
                 ContentUnavailableView.search(text: query).listRowBackground(Color.black)
             }
 
@@ -43,6 +44,16 @@ struct SearchView: View {
                         resultRow(title: s.title, subtitle: s.author, url: s.artworkURL, icon: "mic.fill")
                     }
                     .listRowBackground(Color.black)
+                }
+            }
+            if !albums.isEmpty {
+                Section("Альбомы · Internet Archive") {
+                    ForEach(albums.prefix(8)) { a in
+                        NavigationLink(value: CollectionSpec(kind: .archive(a))) {
+                            resultRow(title: a.title, subtitle: a.creator, url: a.artworkURL, icon: "opticaldisc.fill")
+                        }
+                        .listRowBackground(Color.black)
+                    }
                 }
             }
             if !books.isEmpty {
@@ -103,16 +114,19 @@ struct SearchView: View {
     private func search() async {
         let q = query.trimmingCharacters(in: .whitespaces)
         errors = []
-        guard !q.isEmpty else { tracks = []; shows = []; books = []; return }
+        guard !q.isEmpty else { tracks = []; shows = []; books = []; albums = []; return }
         searching = true
         defer { searching = false }
-        tracks = []; shows = []; books = []
+        tracks = []; shows = []; books = []; albums = []
         do {
             switch scope {
             case .music:
+                let ia = Catalog.archive
+                async let arch = try? ia.albums(matching: q)
                 let r = await Catalog.search(q)
                 tracks = r.tracks
                 errors = r.errors
+                albums = await arch ?? []
             case .radio:
                 let byName = (try? await Catalog.radio.search(q)) ?? []
                 let byTag = (try? await Catalog.radio.byTag(q)) ?? []
@@ -371,7 +385,7 @@ struct SettingsView: View {
                 SecureField("Audius Bearer token", text: $settings.audiusBearer)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: { Text("Источники") } footer: {
-                Text("Jamendo: зарегистрируйся на devportal.jamendo.com → создай приложение → скопируй Client ID. Audius: api.audius.co/plans → Create API Key, вставь API Key и Bearer Token. Всё бесплатно. Радио, подкасты и аудиокниги работают без ключей.")
+                Text("Audius: api.audius.co/plans → Create API Key, вставь API Key и Bearer Token. Jamendo — по желанию (devportal.jamendo.com). Internet Archive, радио, подкасты и аудиокниги работают без ключей.")
             }
             .listRowBackground(Theme.card)
 

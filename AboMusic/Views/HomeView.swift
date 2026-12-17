@@ -20,6 +20,7 @@ struct HomeView: View {
     @State private var shows: [PodcastShow] = []
     @State private var booksRu: [AudiobookRef] = []
     @State private var booksNew: [AudiobookRef] = []
+    @State private var archiveAlbums: [ArchiveAlbum] = []
     @State private var errors: [String] = []
     @State private var stationLoading: String?
     @State private var showSettings = false
@@ -67,7 +68,12 @@ struct HomeView: View {
         }
         .refreshable { await load(force: true) }
         .task { await load(force: false) }
-        .onChange(of: genre) { Task { audiusTrending = (try? await Catalog.audius.trending(genre: genre)) ?? audiusTrending } }
+        .onChange(of: genre) {
+            Task {
+                audiusTrending = (try? await Catalog.audius.trending(genre: genre)) ?? audiusTrending
+                await loadArchive()
+            }
+        }
         .onChange(of: filter) { Task { await load(force: false) } }
     }
 
@@ -88,7 +94,7 @@ struct HomeView: View {
 
     @ViewBuilder
     private var allContent: some View {
-        if settings.effectiveJamendoClientID.isEmpty || settings.audiusHeaders.isEmpty {
+        if settings.audiusHeaders.isEmpty {
             setupCard
         }
         quickGrid
@@ -100,6 +106,7 @@ struct HomeView: View {
                 TrackCarousel(tracks: radioTop, cardSize: card * 0.8, contextID: "radio:home")
             }
         }
+        archiveRow
         if !shows.isEmpty { showsRow(title: "Популярные подкасты", shows: Array(shows.prefix(15))) }
         if !jamendoPopular.isEmpty {
             section("Популярное на Jamendo") { TrackCarousel(tracks: jamendoPopular, cardSize: card, contextID: "jamendo:popular") }
@@ -131,10 +138,7 @@ struct HomeView: View {
     }
 
     private var setupText: String {
-        var parts: [String] = []
-        if !Catalog.jamendoEnabled { parts.append("Jamendo — бесплатный client_id (devportal.jamendo.com)") }
-        if AppSettings.shared.audiusHeaders.isEmpty { parts.append("Audius — бесплатный ключ и токен (api.audius.co/plans), без них часть запросов режется") }
-        return parts.joined(separator: ". ") + ". Вставь в Настройках."
+        "Audius — бесплатный ключ и токен (api.audius.co/plans), без них часть запросов режется. Вставь в Настройках."
     }
 
     private var quickGrid: some View {
@@ -255,6 +259,7 @@ struct HomeView: View {
         .padding(.horizontal, 16)
         mixesSection
         trendingSection
+        archiveRow
         if !jamendoPopular.isEmpty {
             section("Популярное на Jamendo") {
                 VStack(spacing: 4) {
@@ -265,6 +270,31 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    // MARK: Internet Archive
+
+    @ViewBuilder
+    private var archiveRow: some View {
+        if !archiveAlbums.isEmpty {
+            section("Нетлейблы · \(genre)") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(archiveAlbums) { a in
+                            NavigationLink(value: CollectionSpec(kind: .archive(a))) {
+                                MediaCard(title: a.title, subtitle: a.creator, url: a.artworkURL, icon: "opticaldisc.fill", size: card)
+                            }
+                            .buttonStyle(PressScale())
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
+    }
+
+    private func loadArchive() async {
+        archiveAlbums = (try? await Catalog.archive.albums(genre: Catalog.jamendoTag(for: genre))) ?? archiveAlbums
     }
 
     // MARK: Радио
@@ -413,6 +443,7 @@ struct HomeView: View {
                 do { audiusTrending = try await Catalog.audius.trending(genre: genre) }
                 catch { errors.append("Audius: \(error.localizedDescription)") }
             }
+            if force || archiveAlbums.isEmpty { await loadArchive() }
             if Catalog.jamendoEnabled && (force || jamendoPopular.isEmpty) {
                 do { jamendoPopular = try await Catalog.jamendo.popular() }
                 catch { errors.append("Jamendo: \(error.localizedDescription)") }
