@@ -48,7 +48,7 @@ enum JSON {
 
 /// Открытый каталог Audius: https://docs.audius.org
 struct AudiusClient {
-    static let appName = "Volna"
+    static let appName = "AboMusic"
     private let base = URL(string: "https://api.audius.co/v1")!
 
     var apiKey: String?

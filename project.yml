@@ -1,4 +1,4 @@
-name: Volna
+name: AboMusic
 options:
   deploymentTarget:
     iOS: "17.0"
@@ -11,16 +11,16 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
-  Volna:
+  AboMusic:
     type: application
     platform: iOS
     sources:
-      - path: Volna
+      - path: AboMusic
     scheme: {}
     info:
-      path: Volna/Info.plist
+      path: AboMusic/Info.plist
       properties:
-        CFBundleDisplayName: "Волна"
+        CFBundleDisplayName: "АбоМьюзик"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         CFBundleDevelopmentRegion: ru

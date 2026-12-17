@@ -3,7 +3,7 @@ import Security
 
 /// Секреты храним в Keychain, а не в UserDefaults.
 enum Keychain {
-    private static let service = "app.volna.secrets"
+    private static let service = "app.abomusic.secrets"
 
     static func get(_ key: String) -> String? {
         let query: [String: Any] = [

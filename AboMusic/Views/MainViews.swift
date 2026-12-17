@@ -49,7 +49,7 @@ struct HomeView: View {
             }
             .padding(.vertical)
         }
-        .navigationTitle("Волна")
+        .navigationTitle("АбоМьюзик")
         .refreshable { await load() }
         .task { if audiusTrending.isEmpty { await load() } }
         .onChange(of: genre) { Task { await loadAudius() } }

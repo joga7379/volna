@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct VolnaApp: App {
+struct AboMusicApp: App {
     @StateObject private var settings = AppSettings.shared
     @StateObject private var library = Library.shared
     @StateObject private var player = Player.shared

@@ -20,7 +20,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     env:
-      BUNDLE_ID: app.volna.check
+      BUNDLE_ID: app.abomusic.check
       TEAM_ID: ""
     steps:
       - uses: actions/checkout@v4
@@ -29,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild build \
-            -project Volna.xcodeproj -scheme Volna \
+            -project AboMusic.xcodeproj -scheme AboMusic \
             -destination "generic/platform=iOS Simulator" \
             CODE_SIGNING_ALLOWED=NO | xcbeautify
 
@@ -88,11 +88,11 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild archive \
-            -project Volna.xcodeproj \
-            -scheme Volna \
+            -project AboMusic.xcodeproj \
+            -scheme AboMusic \
             -configuration Release \
             -destination "generic/platform=iOS" \
-            -archivePath build/Volna.xcarchive \
+            -archivePath build/AboMusic.xcarchive \
             -allowProvisioningUpdates \
             -authenticationKeyPath "$KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
@@ -123,7 +123,7 @@ jobs:
           make_opts build/export.plist export
           make_opts build/upload.plist upload
           xcodebuild -exportArchive \
-            -archivePath build/Volna.xcarchive \
+            -archivePath build/AboMusic.xcarchive \
             -exportOptionsPlist build/export.plist \
             -exportPath build/ipa \
             -allowProvisioningUpdates \
@@ -137,7 +137,7 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Volna-${{ github.run_number }}-ipa
+          name: AboMusic-${{ github.run_number }}-ipa
           path: build/ipa/*.ipa
           retention-days: 14
 
@@ -146,7 +146,7 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild -exportArchive \
-            -archivePath build/Volna.xcarchive \
+            -archivePath build/AboMusic.xcarchive \
             -exportOptionsPlist build/upload.plist \
             -exportPath build/upload \
             -allowProvisioningUpdates \

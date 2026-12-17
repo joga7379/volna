@@ -1,4 +1,4 @@
-# Волна
+# АбоМьюзик
 
 Музыкальный плеер для iPhone на SwiftUI:
 
@@ -20,8 +20,8 @@
 
 ### 1. Apple Developer
 
-1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → **Identifiers** → **+** → **App IDs** → **App**. Bundle ID, например, `com.joga7379.volna`.
-2. [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**: платформа iOS, имя «Волна» (или другое, если занято), выбери этот Bundle ID, SKU любой.
+1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → **Identifiers** → **+** → **App IDs** → **App**. Bundle ID, например, `com.joga7379.abomusic`.
+2. [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**: платформа iOS, имя «АбоМьюзик» (или другое, если занято), выбери этот Bundle ID, SKU любой.
 3. **Users and Access** → **Integrations** → **App Store Connect API** → **Team Keys** → **+**: роль **Admin** (нужна, чтобы Xcode мог сам выпустить сертификат и профиль). Скачай `.p8`, это можно сделать **только один раз**. Запиши **Key ID** и **Issuer ID**.
 4. **Team ID** смотри в [Membership](https://developer.apple.com/account#MembershipDetailsCard).
 
@@ -31,7 +31,7 @@
 
 | Имя | Значение |
 |---|---|
-| `BUNDLE_ID` | `com.joga7379.volna` (тот же, что в шаге 1) |
+| `BUNDLE_ID` | `com.joga7379.abomusic` (тот же, что в шаге 1) |
 | `TEAM_ID` | 10 символов из Membership |
 | `ASC_KEY_ID` | Key ID ключа |
 | `ASC_ISSUER_ID` | Issuer ID (UUID над списком ключей) |
@@ -51,6 +51,6 @@
 
 ```bash
 brew install xcodegen
-BUNDLE_ID=com.joga7379.volna TEAM_ID=XXXXXXXXXX xcodegen generate
-open Volna.xcodeproj
+BUNDLE_ID=com.joga7379.abomusic TEAM_ID=XXXXXXXXXX xcodegen generate
+open AboMusic.xcodeproj
 ```
