@@ -366,15 +366,20 @@ struct SettingsView: View {
             Section {
                 SecureField("Jamendo client_id", text: $settings.jamendoClientID)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
-                SecureField("Audius API key (необязательно)", text: $settings.audiusAPIKey)
+                SecureField("Audius API key", text: $settings.audiusAPIKey)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Audius Bearer token", text: $settings.audiusBearer)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: { Text("Источники") } footer: {
-                Text("Без своего client_id Jamendo работает на тестовом ключе — получи бесплатный на devportal.jamendo.com. Скачать для офлайна можно только треки, которые артист разрешил скачивать.")
+                Text("Jamendo: зарегистрируйся на devportal.jamendo.com → создай приложение → скопируй Client ID. Audius: api.audius.co/plans → Create API Key, вставь API Key и Bearer Token. Всё бесплатно. Радио, подкасты и аудиокниги работают без ключей.")
             }
+            .listRowBackground(Theme.card)
 
             Section("Источники и версия") {
                 LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 LabeledContent("Сборка", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")
+                Link("Получить client_id Jamendo", destination: URL(string: "https://devportal.jamendo.com")!)
+                Link("Получить ключ Audius", destination: URL(string: "https://api.audius.co/plans")!)
                 Link("Audius", destination: URL(string: "https://audius.co")!)
                 Link("Jamendo", destination: URL(string: "https://www.jamendo.com")!)
                 Link("Radio Browser", destination: URL(string: "https://www.radio-browser.info")!)

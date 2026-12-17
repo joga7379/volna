@@ -230,7 +230,11 @@ final class Library: ObservableObject {
         downloads[t.id] = 0
         Task {
             do {
-                let (tmp, resp) = try await URLSession.shared.download(from: remote)
+                var req = URLRequest(url: remote)
+                if t.source == .audius {
+                    for (k, v) in AppSettings.shared.audiusHeaders { req.setValue(v, forHTTPHeaderField: k) }
+                }
+                let (tmp, resp) = try await URLSession.shared.download(for: req)
                 if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                     throw APIError.badResponse(http.statusCode)
                 }

@@ -51,12 +51,7 @@ struct AudiusClient {
     static let appName = "AboMusic"
     private let base = URL(string: "https://api.audius.co/v1")!
 
-    var apiKey: String?
-
-    private var headers: [String: String] {
-        guard let apiKey, !apiKey.isEmpty else { return [:] }
-        return ["x-api-key": apiKey]
-    }
+    var headers: [String: String] = [:]
 
     private func makeURL(_ path: String, _ query: [String: String]) -> URL {
         var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
@@ -78,7 +73,20 @@ struct AudiusClient {
     }
 
     private func list(_ url: URL) async throws -> [Track] {
-        let obj = try await JSON.fetch(url, headers: headers)
+        let obj: Any
+        do {
+            obj = try await JSON.fetch(url, headers: headers)
+        } catch APIError.badResponse(let code) where code == 403 || code == 429 {
+            // Без ключа Audius режет часть запросов — одна повторная попытка, затем понятная подсказка.
+            try await Task.sleep(for: .milliseconds(800))
+            do {
+                obj = try await JSON.fetch(url, headers: headers)
+            } catch APIError.badResponse(let c) where c == 403 || c == 429 {
+                throw APIError.message(headers.isEmpty
+                    ? "Audius ограничивает запросы без ключа. Получи бесплатный ключ на api.audius.co/plans и вставь в Настройках."
+                    : "Audius отклонил запрос (\(c)). Проверь ключ и токен в Настройках.")
+            }
+        }
         guard let dict = obj as? [String: Any] else { return [] }
         // Поиск иногда отдаёт data: [..], иногда data: { tracks: [..] }.
         let raw: [[String: Any]]
@@ -159,13 +167,19 @@ struct JamendoClient {
         try await list(makeURL("tracks/similar/", ["id": sourceID, "limit": "\(limit)"]))
     }
 
+    static let missingKeyMessage = "Jamendo не подключён: получи бесплатный client_id на devportal.jamendo.com и вставь его в Настройках."
+
     private func list(_ url: URL) async throws -> [Track] {
+        guard !clientID.isEmpty else { throw APIError.message(Self.missingKeyMessage) }
         let obj = try await JSON.fetch(url)
         guard let dict = obj as? [String: Any] else { return [] }
         if let headers = dict["headers"] as? [String: Any],
            let status = JSON.string(headers["status"]), status != "success" {
             let msg = JSON.string(headers["error_message"]) ?? "ошибка Jamendo"
-            throw APIError.message("Jamendo: \(msg)")
+            if msg.lowercased().contains("suspended") || msg.lowercased().contains("client") {
+                throw APIError.message("Jamendo отклонил client_id. Проверь его в Настройках (devportal.jamendo.com).")
+            }
+            throw APIError.message(msg)
         }
         let raw = dict["results"] as? [[String: Any]] ?? []
         return raw.compactMap(parse)
@@ -203,7 +217,8 @@ struct JamendoClient {
 
 @MainActor
 enum Catalog {
-    static var audius: AudiusClient { AudiusClient(apiKey: AppSettings.shared.audiusAPIKey) }
+    static var audius: AudiusClient { AudiusClient(headers: AppSettings.shared.audiusHeaders) }
+    static var jamendoEnabled: Bool { !AppSettings.shared.effectiveJamendoClientID.isEmpty }
     static var jamendo: JamendoClient { JamendoClient(clientID: AppSettings.shared.effectiveJamendoClientID) }
     static let radio = RadioClient()
     static let podcasts = PodcastClient()
@@ -215,7 +230,7 @@ enum Catalog {
         let a = audius, j = jamendo
         async let aRes: Result<[Track], Error> = sources.contains(.audius)
             ? capture { try await a.search(query) } : .success([])
-        async let jRes: Result<[Track], Error> = sources.contains(.jamendo)
+        async let jRes: Result<[Track], Error> = sources.contains(.jamendo) && jamendoEnabled
             ? capture { try await j.search(query) } : .success([])
         let results = await [("Audius", aRes), ("Jamendo", jRes)]
         var lists: [[Track]] = []

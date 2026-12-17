@@ -280,7 +280,14 @@ final class Player: ObservableObject {
         loadedTrack = track
         let resume = track.isSpoken ? Library.shared.position(for: track) : 0
         pendingSeek = resume > 15 ? resume : nil
-        let item = AVPlayerItem(url: url)
+        let headers = AppSettings.shared.audiusHeaders
+        let item: AVPlayerItem
+        if track.source == .audius, !url.isFileURL, !headers.isEmpty {
+            // Ключ Audius нужен и для потока.
+            item = AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers]))
+        } else {
+            item = AVPlayerItem(url: url)
+        }
         item.preferredForwardBufferDuration = 30
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in

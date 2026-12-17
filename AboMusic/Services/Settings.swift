@@ -87,6 +87,9 @@ final class AppSettings: ObservableObject {
     @Published var audiusAPIKey: String {
         didSet { Keychain.set(audiusAPIKey, for: "audiusAPIKey") }
     }
+    @Published var audiusBearer: String {
+        didSet { Keychain.set(audiusBearer, for: "audiusBearer") }
+    }
     @Published var autoplaySimilar: Bool {
         didSet { UserDefaults.standard.set(autoplaySimilar, forKey: "autoplaySimilar") }
     }
@@ -94,11 +97,17 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(speakReplies, forKey: "speakReplies") }
     }
 
-    /// Тестовый client_id из документации Jamendo — только для проверки.
-    static let jamendoTestClientID = "709fa152"
+    /// Свой client_id Jamendo (общий тестовый ключ Jamendo заблокировал).
+    var effectiveJamendoClientID: String { jamendoClientID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    var effectiveJamendoClientID: String {
-        jamendoClientID.isEmpty ? Self.jamendoTestClientID : jamendoClientID
+    /// Заголовки для Audius: ключ и токен с api.audius.co/plans.
+    var audiusHeaders: [String: String] {
+        var h: [String: String] = [:]
+        let key = audiusAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bearer = audiusBearer.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !key.isEmpty { h["x-api-key"] = key }
+        if !bearer.isEmpty { h["Authorization"] = "Bearer \(bearer)" }
+        return h
     }
 
     private init() {
@@ -109,6 +118,7 @@ final class AppSettings: ObservableObject {
         aiKey = Keychain.get(provider.keychainName) ?? ""
         jamendoClientID = Keychain.get("jamendoClientID") ?? ""
         audiusAPIKey = Keychain.get("audiusAPIKey") ?? ""
+        audiusBearer = Keychain.get("audiusBearer") ?? ""
         autoplaySimilar = d.object(forKey: "autoplaySimilar") as? Bool ?? true
         speakReplies = d.object(forKey: "speakReplies") as? Bool ?? false
     }

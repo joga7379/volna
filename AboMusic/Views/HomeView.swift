@@ -7,6 +7,7 @@ struct HomeView: View {
 
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.isWide) private var isWide
 
@@ -60,7 +61,7 @@ struct HomeView: View {
                     .accessibilityLabel("Настройки")
             }
         }
-        .sheet(isPresented: $showSettings) {
+        .sheet(isPresented: $showSettings, onDismiss: { Task { await load(force: true) } }) {
             NavigationStack { SettingsView() }
                 .presentationDetents([.large])
         }
@@ -87,6 +88,9 @@ struct HomeView: View {
 
     @ViewBuilder
     private var allContent: some View {
+        if settings.effectiveJamendoClientID.isEmpty || settings.audiusHeaders.isEmpty {
+            setupCard
+        }
         quickGrid
         mixesSection
         stationsSection
@@ -100,6 +104,37 @@ struct HomeView: View {
         if !jamendoPopular.isEmpty {
             section("Популярное на Jamendo") { TrackCarousel(tracks: jamendoPopular, cardSize: card, contextID: "jamendo:popular") }
         }
+    }
+
+    /// Подсказка: бесплатные ключи открывают каталоги полностью.
+    private var setupCard: some View {
+        Button { showSettings = true } label: {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: "key.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(.black)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.accent))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Подключи каталоги полностью").font(.system(size: 16, weight: .bold))
+                    Text(setupText).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").foregroundStyle(Theme.secondary)
+            }
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: 14).fill(Theme.cardHi))
+        }
+        .buttonStyle(PressScale())
+        .padding(.horizontal, 16)
+    }
+
+    private var setupText: String {
+        var parts: [String] = []
+        if !Catalog.jamendoEnabled { parts.append("Jamendo — бесплатный client_id (devportal.jamendo.com)") }
+        if AppSettings.shared.audiusHeaders.isEmpty { parts.append("Audius — бесплатный ключ и токен (api.audius.co/plans), без них часть запросов режется") }
+        return parts.joined(separator: ". ") + ". Вставь в Настройках."
     }
 
     private var quickGrid: some View {
@@ -378,7 +413,7 @@ struct HomeView: View {
                 do { audiusTrending = try await Catalog.audius.trending(genre: genre) }
                 catch { errors.append("Audius: \(error.localizedDescription)") }
             }
-            if force || jamendoPopular.isEmpty {
+            if Catalog.jamendoEnabled && (force || jamendoPopular.isEmpty) {
                 do { jamendoPopular = try await Catalog.jamendo.popular() }
                 catch { errors.append("Jamendo: \(error.localizedDescription)") }
             }
