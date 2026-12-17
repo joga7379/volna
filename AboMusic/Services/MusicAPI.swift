@@ -296,10 +296,12 @@ enum Catalog {
 
     /// «Радар новинок»: свежие релизы Jamendo + то, что взлетело на Audius за неделю.
     static func newReleases() async -> [Track] {
-        let a = audius, j = jamendo
+        let a = audius, j = jamendo, am = appleMusic, useJ = jamendoEnabled, useAM = appleMusicEnabled
         async let aa: [Track] = (try? await a.trending(time: "week")) ?? []
-        async let jj: [Track] = (try? await j.newReleases()) ?? []
-        return Library.shared.visible(interleave([await jj, await aa]))
+        async let jj: [Track] = useJ ? ((try? await j.newReleases()) ?? []) : []
+        async let mm: [Track] = useAM ? await am.newReleases() : []
+        // Apple Music первым: там мейнстрим-новинки.
+        return Library.shared.visible(interleave([await mm, await jj, await aa]))
     }
 
     /// Микс по жанру из обоих каталогов.
@@ -339,8 +341,19 @@ enum Catalog {
         var genres = Array(lib.topGenres.prefix(3))
         if genres.isEmpty { genres = ["Hip-Hop/Rap", "Electronic"] }
         var lists: [[Track]] = []
+        if appleMusicEnabled {
+            // Apple Music: другие песни любимых артистов + свежие чарты, которых ты ещё не слышал.
+            let am = appleMusic
+            var amList: [Track] = []
+            for a in lib.topArtists.prefix(4) {
+                amList += ((try? await am.search(a.name, limit: 15)) ?? []).shuffled().prefix(4)
+            }
+            amList += ((try? await am.chart("ru", limit: 50)) ?? []).shuffled().prefix(8)
+            amList += ((try? await am.chart("us", limit: 50)) ?? []).shuffled().prefix(6)
+            lists.append(amList.shuffled())
+        }
         for g in genres { lists.append(await mix(genre: g)) }
-        return Array(interleave(lists).filter { !known.contains($0.id) }.prefix(30))
+        return Array(interleave(lists).filter { !known.contains($0.id) }.prefix(40))
     }
 
     private static func capture(_ op: () async throws -> [Track]) async -> Result<[Track], Error> {

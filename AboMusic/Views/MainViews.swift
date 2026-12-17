@@ -1,12 +1,13 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - Поиск
+// MARK: - Поиск (в стиле Apple Music: плитки категорий, недавние запросы)
 
 struct SearchView: View {
     enum Scope: String, CaseIterable { case music = "Музыка", radio = "Радио", podcasts = "Подкасты", books = "Книги", mine = "Моё" }
 
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.isWide) private var isWide
     @State private var query = ""
     @State private var scope: Scope = .music
@@ -16,99 +17,251 @@ struct SearchView: View {
     @State private var albums: [ArchiveAlbum] = []
     @State private var errors: [String] = []
     @State private var searching = false
+    @State private var recent: [String] = UserDefaults.standard.stringArray(forKey: "recentSearches") ?? []
+    // Обложки для плиток и витрины подкастов/книг
+    @State private var chartArt: [String: URL] = [:]
+    @State private var topShows: [PodcastShow] = []
+    @State private var topBooks: [AudiobookRef] = []
 
-    private let ideas = ["phonk", "lofi", "deep house", "trap beat", "jazz", "drum and bass", "ambient", "synthwave", "rock", "classical"]
+    struct Cat: Identifiable { let name: String; let icon: String; let color: Color; var id: String { name } }
+
+    private let genres: [Cat] = [
+        Cat(name: "Hip-Hop/Rap", icon: "music.mic", color: Color(red: 0.95, green: 0.33, blue: 0.40)),
+        Cat(name: "Electronic", icon: "bolt.fill", color: Color(red: 0.30, green: 0.55, blue: 0.98)),
+        Cat(name: "Lo-Fi", icon: "cup.and.saucer.fill", color: Color(red: 0.55, green: 0.45, blue: 0.85)),
+        Cat(name: "Pop", icon: "sparkles", color: Color(red: 0.98, green: 0.55, blue: 0.75)),
+        Cat(name: "Rock", icon: "guitars.fill", color: Color(red: 0.85, green: 0.35, blue: 0.20)),
+        Cat(name: "R&B/Soul", icon: "heart.fill", color: Color(red: 0.75, green: 0.30, blue: 0.55)),
+        Cat(name: "House", icon: "house.fill", color: Color(red: 0.20, green: 0.75, blue: 0.65)),
+        Cat(name: "Techno", icon: "dial.high.fill", color: Color(red: 0.35, green: 0.35, blue: 0.45)),
+        Cat(name: "Trap", icon: "speaker.wave.3.fill", color: Color(red: 0.90, green: 0.60, blue: 0.15)),
+        Cat(name: "Jazz", icon: "music.quarternote.3", color: Color(red: 0.70, green: 0.55, blue: 0.30)),
+        Cat(name: "Ambient", icon: "cloud.fill", color: Color(red: 0.40, green: 0.65, blue: 0.80)),
+        Cat(name: "Classical", icon: "pianokeys", color: Color(red: 0.55, green: 0.50, blue: 0.40))
+    ]
+
+    private var columns: [GridItem] { [GridItem(.adaptive(minimum: isWide ? 220 : 160), spacing: 14)] }
 
     var body: some View {
-        List {
-            Picker("Где искать", selection: $scope) {
-                ForEach(Scope.allCases, id: \.self) { Text($0.rawValue) }
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.black)
-            .listRowSeparator(.hidden)
-
-            ForEach(errors, id: \.self) { ErrorBanner(text: $0).listRowBackground(Color.black) }
-
-            if searching {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.black)
-            } else if query.isEmpty {
-                ideasView.listRowBackground(Color.black).listRowSeparator(.hidden)
-            } else if tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty {
-                ContentUnavailableView.search(text: query).listRowBackground(Color.black)
-            }
-
-            if !shows.isEmpty {
-                ForEach(shows) { s in
-                    NavigationLink(value: CollectionSpec(kind: .podcast(s))) {
-                        resultRow(title: s.title, subtitle: s.author, url: s.artworkURL, icon: "mic.fill")
-                    }
-                    .listRowBackground(Color.black)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                scopeChips
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    browse
+                } else {
+                    results
                 }
             }
-            if !albums.isEmpty {
-                Section("Альбомы · Internet Archive") {
-                    ForEach(albums.prefix(8)) { a in
-                        NavigationLink(value: CollectionSpec(kind: .archive(a))) {
-                            resultRow(title: a.title, subtitle: a.creator, url: a.artworkURL, icon: "opticaldisc.fill")
-                        }
-                        .listRowBackground(Color.black)
-                    }
-                }
-            }
-            if !books.isEmpty {
-                ForEach(books) { b in
-                    NavigationLink(value: CollectionSpec(kind: .audiobook(b))) {
-                        resultRow(title: b.title, subtitle: "\(b.author) · \(b.language)", url: b.artworkURL, icon: "book.fill")
-                    }
-                    .listRowBackground(Color.black)
-                }
-            }
-            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
-                TrackRow(track: t, context: tracks, index: i, contextID: "search")
-                    .listRowBackground(Color.black)
-                    .listRowSeparator(.hidden)
-            }
+            .padding(.vertical, 8)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.immediately)
         .background(Color.black)
         .navigationTitle("Поиск")
         .searchable(text: $query, prompt: prompt)
+        .onSubmit(of: .search) { remember(query) }
         .task(id: "\(query)|\(scope.rawValue)") {
             // Небольшая задержка, чтобы не дёргать API на каждую букву.
             try? await Task.sleep(for: .milliseconds(450))
             guard !Task.isCancelled else { return }
             await search()
         }
+        .task { await loadBrowse() }
     }
 
     private var prompt: String {
         switch scope {
-        case .music: return "Трек, артист, жанр, настроение"
+        case .music: return settings.appleMusicEnabled ? "Артисты, песни, альбомы" : "Трек, артист, жанр, настроение"
         case .radio: return "Станция или жанр"
-        case .podcasts: return "Название подкаста или тема"
-        case .books: return "Автор или название (Толстой, Чехов…)"
+        case .podcasts: return "Подкаст или тема"
+        case .books: return "Автор или название"
         case .mine: return "В моей медиатеке"
         }
     }
 
-    private var ideasView: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Попробуй").font(.headline)
-            FlowChips(items: ideas) { query = $0 }
+    private var scopeChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Scope.allCases, id: \.self) { s in
+                    Chip(title: s.rawValue, selected: s == scope) { withAnimation(.snappy) { scope = s } }
+                }
+            }
+            .padding(.horizontal, 16)
         }
-        .padding(.vertical, 8)
     }
 
-    private func resultRow(title: String, subtitle: String, url: URL?, icon: String) -> some View {
-        HStack(spacing: 14) {
-            Artwork(url: url, size: 54, corner: 6, icon: icon)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 16, weight: .semibold)).lineLimit(2)
-                Text(subtitle).font(.system(size: 14)).foregroundStyle(Theme.secondary).lineLimit(1)
+    // MARK: Витрина (пустой запрос)
+
+    @ViewBuilder
+    private var browse: some View {
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Недавние").font(.system(size: 20, weight: .heavy))
+                    Spacer()
+                    Button("Очистить") { recent = []; UserDefaults.standard.removeObject(forKey: "recentSearches") }
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+                }
+                FlowChips(items: Array(recent.prefix(8))) { query = $0 }
+            }
+            .padding(.horizontal, 16)
+        }
+        switch scope {
+        case .music: musicTiles
+        case .radio: radioTiles
+        case .podcasts: mediaGrid(shows: topShows, books: [])
+        case .books: mediaGrid(shows: [], books: topBooks)
+        case .mine:
+            Text("Ищи по названию или артисту среди всего, что уже есть в твоей медиатеке.")
+                .font(.subheadline).foregroundStyle(Theme.secondary).padding(.horizontal, 16)
+        }
+    }
+
+    private var musicTiles: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Обзор").font(.system(size: 24, weight: .heavy)).padding(.horizontal, 16)
+            LazyVGrid(columns: columns, spacing: 14) {
+                if settings.appleMusicEnabled {
+                    tile("Топ России", "chart.line.uptrend.xyaxis", Color(red: 0.93, green: 0.22, blue: 0.30),
+                         image: chartArt["ru"], spec: CollectionSpec(kind: .amChart("ru")))
+                    tile("Топ мира", "globe", Color(red: 0.85, green: 0.70, blue: 0.20),
+                         image: chartArt["us"], spec: CollectionSpec(kind: .amChart("us")))
+                }
+                tile("Радар новинок", "dot.radiowaves.up.forward", Color(red: 0.25, green: 0.70, blue: 0.45),
+                     image: nil, spec: CollectionSpec(kind: .newReleases))
+                tile("Открытия недели", "sparkles", Color(red: 0.45, green: 0.40, blue: 0.95),
+                     image: nil, spec: CollectionSpec(kind: .discovery))
+                scopeTile("Радио", "antenna.radiowaves.left.and.right", Color(red: 0.95, green: 0.45, blue: 0.25), .radio)
+                scopeTile("Подкасты", "mic.fill", Color(red: 0.60, green: 0.30, blue: 0.80), .podcasts)
+                scopeTile("Аудиокниги", "book.fill", Color(red: 0.25, green: 0.55, blue: 0.75), .books)
+                ForEach(genres) { g in
+                    tile(g.name, g.icon, g.color, image: nil, spec: CollectionSpec(kind: .mix(g.name)))
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private var radioTiles: some View {
+        let tags: [Cat] = [
+            Cat(name: "Хиты", icon: "hits", color: .pink), Cat(name: "Поп", icon: "pop", color: .orange),
+            Cat(name: "Рок", icon: "rock", color: .red), Cat(name: "Хип-хоп", icon: "hiphop", color: .purple),
+            Cat(name: "Электроника", icon: "electronic", color: .blue), Cat(name: "Дип-хаус", icon: "deep house", color: .teal),
+            Cat(name: "Джаз", icon: "jazz", color: .brown), Cat(name: "Чилл", icon: "chillout", color: .mint),
+            Cat(name: "Русское", icon: "russian", color: .indigo), Cat(name: "Классика", icon: "classical", color: .gray),
+            Cat(name: "Метал", icon: "metal", color: Color(white: 0.3)), Cat(name: "Новости", icon: "news", color: .cyan)
+        ]
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Жанры радио").font(.system(size: 24, weight: .heavy)).padding(.horizontal, 16)
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(tags) { t in
+                    // в icon здесь лежит тег станции
+                    tile(t.name, "antenna.radiowaves.left.and.right", t.color, image: nil, spec: CollectionSpec(kind: .radio(t.icon)))
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    private func mediaGrid(shows: [PodcastShow], books: [AudiobookRef]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(shows.isEmpty ? "Популярные аудиокниги" : "Топ подкастов").font(.system(size: 24, weight: .heavy)).padding(.horizontal, 16)
+            if shows.isEmpty && books.isEmpty {
+                ProgressView().frame(maxWidth: .infinity).padding()
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 170 : 150), spacing: 14, alignment: .top)], spacing: 18) {
+                ForEach(shows) { s in
+                    NavigationLink(value: CollectionSpec(kind: .podcast(s))) {
+                        MediaCard(title: s.title, subtitle: s.author, url: s.artworkURL, icon: "mic.fill", size: isWide ? 170 : 150)
+                    }
+                    .buttonStyle(PressScale())
+                }
+                ForEach(books) { b in
+                    NavigationLink(value: CollectionSpec(kind: .audiobook(b))) {
+                        MediaCard(title: b.title, subtitle: b.author, url: b.artworkURL, icon: "book.fill", size: isWide ? 170 : 150)
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
+    /// Плитка категории: цвет, крупное название, повёрнутая обложка или значок.
+    private func tile(_ title: String, _ icon: String, _ color: Color, image: URL?, spec: CollectionSpec) -> some View {
+        NavigationLink(value: spec) { TileFace(title: title, icon: icon, color: color, image: image) }
+            .buttonStyle(PressScale())
+    }
+
+    private func scopeTile(_ title: String, _ icon: String, _ color: Color, _ s: Scope) -> some View {
+        Button { withAnimation(.snappy) { scope = s } } label: {
+            TileFace(title: title, icon: icon, color: color, image: nil)
+        }
+        .buttonStyle(PressScale())
+    }
+
+    private func loadBrowse() async {
+        if settings.appleMusicEnabled && chartArt.isEmpty {
+            for cc in ["ru", "us"] {
+                if let art = (try? await Catalog.appleMusic.chart(cc, limit: 3))?.first?.artworkURL { chartArt[cc] = art }
             }
         }
+        if topShows.isEmpty { topShows = await Catalog.podcasts.top() }
+        if topBooks.isEmpty {
+            let ru = (try? await Catalog.books.russian()) ?? []
+            let latest = (try? await Catalog.books.latest()) ?? []
+            topBooks = Array((ru + latest).prefix(40))
+        }
+    }
+
+    private func remember(_ q: String) {
+        let t = q.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        recent.removeAll { $0.caseInsensitiveCompare(t) == .orderedSame }
+        recent.insert(t, at: 0)
+        if recent.count > 12 { recent = Array(recent.prefix(12)) }
+        UserDefaults.standard.set(recent, forKey: "recentSearches")
+    }
+
+    // MARK: Результаты
+
+    @ViewBuilder
+    private var results: some View {
+        ForEach(errors, id: \.self) { ErrorBanner(text: $0).padding(.horizontal, 16) }
+        if searching && tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(40)
+        } else if !searching && tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty {
+            ContentUnavailableView.search(text: query)
+        }
+        if !tracks.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(scope == .radio ? "Станции" : "Песни").font(.system(size: 20, weight: .heavy)).padding(.horizontal, 16)
+                LazyVStack(spacing: 4) {
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                        TrackRow(track: t, context: tracks, index: i, contextID: "search")
+                            .padding(.horizontal, 16)
+                            .simultaneousGesture(TapGesture().onEnded { remember(query) })
+                    }
+                }
+            }
+        }
+        if !albums.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Альбомы нетлейблов").font(.system(size: 20, weight: .heavy)).padding(.horizontal, 16)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(albums.prefix(12)) { a in
+                            NavigationLink(value: CollectionSpec(kind: .archive(a))) {
+                                MediaCard(title: a.title, subtitle: a.creator, url: a.artworkURL, icon: "opticaldisc.fill", size: 140)
+                            }
+                            .buttonStyle(PressScale())
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
+        if !shows.isEmpty { mediaGrid(shows: shows, books: []) }
+        if !books.isEmpty { mediaGrid(shows: [], books: books) }
     }
 
     private func search() async {
@@ -144,6 +297,44 @@ struct SearchView: View {
         } catch {
             if !Task.isCancelled { errors.append(error.localizedDescription) }
         }
+    }
+}
+
+/// Лицевая сторона плитки категории.
+struct TileFace: View {
+    let title: String
+    let icon: String
+    let color: Color
+    let image: URL?
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [color, color.opacity(0.75)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            GeometryReader { g in
+                Group {
+                    if let image {
+                        AsyncImage(url: image) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                            .frame(width: g.size.height * 0.85, height: g.size.height * 0.85)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                    } else {
+                        Image(systemName: icon)
+                            .font(.system(size: g.size.height * 0.5, weight: .black))
+                            .foregroundStyle(.black.opacity(0.22))
+                    }
+                }
+                .rotationEffect(.degrees(22))
+                .position(x: g.size.width - g.size.height * 0.28, y: g.size.height * 0.42)
+            }
+            Text(title)
+                .font(.system(size: 19, weight: .heavy))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .shadow(color: .black.opacity(0.25), radius: 6)
+                .padding(14)
+        }
+        .aspectRatio(1.6, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -396,24 +587,21 @@ struct SettingsView: View {
             } header: { Text("Воспроизведение") }
 
             Section {
-                SecureField("Jamendo client_id", text: $settings.jamendoClientID)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Audius API key", text: $settings.audiusAPIKey)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                 SecureField("Audius Bearer token", text: $settings.audiusBearer)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
             } header: { Text("Источники") } footer: {
-                Text("Audius: api.audius.co/plans → Create API Key, вставь API Key и Bearer Token. Jamendo — по желанию (devportal.jamendo.com). Internet Archive, радио, подкасты и аудиокниги работают без ключей.")
+                Text("Audius: api.audius.co/plans → Create API Key, вставь API Key и Bearer Token. Остальные источники работают без ключей.")
             }
             .listRowBackground(Theme.card)
 
             Section("Источники и версия") {
                 LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                 LabeledContent("Сборка", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")
-                Link("Получить client_id Jamendo", destination: URL(string: "https://devportal.jamendo.com")!)
                 Link("Получить ключ Audius", destination: URL(string: "https://api.audius.co/plans")!)
                 Link("Audius", destination: URL(string: "https://audius.co")!)
-                Link("Jamendo", destination: URL(string: "https://www.jamendo.com")!)
+                Link("Internet Archive", destination: URL(string: "https://archive.org/details/netlabels")!)
                 Link("Radio Browser", destination: URL(string: "https://www.radio-browser.info")!)
                 Link("LibriVox", destination: URL(string: "https://librivox.org")!)
             }

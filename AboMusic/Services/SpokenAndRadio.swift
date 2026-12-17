@@ -142,8 +142,18 @@ struct RadioClient {
             genre: tags.first,
             mood: nil,
             bpm: nil,
-            localFileName: nil
+            localFileName: nil,
+            quality: Self.quality(codec: JSON.string(d["codec"]), bitrate: JSON.double(d["bitrate"]))
         )
+    }
+
+    static func quality(codec: String?, bitrate: Double?) -> String? {
+        let c = (codec ?? "").uppercased().replacingOccurrences(of: "+", with: "")
+        let b = Int(bitrate ?? 0)
+        if c.isEmpty && b == 0 { return nil }
+        if c.contains("FLAC") { return "Lossless · FLAC" }
+        if b > 0 { return "\(c.isEmpty ? "Поток" : c) · \(b) кбит/с" }
+        return c
     }
 }
 

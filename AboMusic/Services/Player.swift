@@ -2,6 +2,8 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import UIKit
+import CoreMedia
+import AudioToolbox
 
 /// Время воспроизведения отдельно от плеера: оно меняется дважды в секунду,
 /// и на него подписаны только полоса прогресса и таймеры — остальной интерфейс не перерисовывается.
@@ -33,6 +35,9 @@ final class Player: ObservableObject {
     @Published var error: String?
     /// Что сейчас играет: id подборки/плейлиста (для кнопки Play на её экране).
     @Published private(set) var contextID: String?
+    /// Качество текущего потока: кодек и битрейт («MP3 · 320 кбит/с», «Lossless · FLAC 44,1 кГц»).
+    @Published private(set) var quality: String?
+    private var qualityTask: Task<Void, Never>?
     /// Скорость для подкастов и книг.
     @Published var spokenRate: Float = 1.0 {
         didSet { applyRate() }
@@ -352,6 +357,9 @@ final class Player: ObservableObject {
             currentTime = 0
             duration = track.duration
             loadedTrack = track
+            qualityTask?.cancel()
+            // Apple Music по умолчанию стримит AAC 256 кбит/с; Lossless — если включён в настройках Музыки.
+            quality = "AAC · Apple Music"
             startAM(track)
             Library.shared.markPlayed(track)
             if AppSettings.shared.autoplaySimilar, repeatMode == .off, index == queue.count - 1 {
@@ -370,6 +378,8 @@ final class Player: ObservableObject {
             return
         }
         persistPosition()
+        qualityTask?.cancel()
+        quality = track.quality
         error = nil
         currentTime = 0
         lastSavedAt = 0
@@ -400,6 +410,7 @@ final class Player: ObservableObject {
                     self.pendingSeek = nil
                     self.seek(to: s)
                 }
+                if ready { self.probeQuality(of: it) }
                 guard failed else { return }
                 self.error = "Не удалось воспроизвести: \(msg ?? "ошибка потока")"
                 // Пропускаем битый трек, чтобы музыка не останавливалась.
@@ -417,6 +428,74 @@ final class Player: ObservableObject {
         // Радио: заранее подгружаем похожие, когда в очереди остался последний трек.
         if AppSettings.shared.autoplaySimilar, repeatMode == .off, !track.isSpoken, index == queue.count - 1 {
             extendWithSimilar(seed: track)
+        }
+    }
+
+    // MARK: Качество
+
+    /// Определяем кодек, частоту и битрейт по реальному потоку.
+    private func probeQuality(of item: AVPlayerItem) {
+        let fallback = current?.quality
+        qualityTask?.cancel()
+        qualityTask = Task {
+            let asset = item.asset
+            guard let tr = try? await asset.loadTracks(withMediaType: .audio).first else {
+                if self.quality == nil { self.quality = fallback ?? Self.accessLogQuality(item) }
+                return
+            }
+            let rate = (try? await tr.load(.estimatedDataRate)) ?? 0
+            let fmts = (try? await tr.load(.formatDescriptions)) ?? []
+            guard !Task.isCancelled else { return }
+            var codec = ""
+            var sampleRate: Double = 0
+            var bits: UInt32 = 0
+            if let f = fmts.first {
+                let sub = CMFormatDescriptionGetMediaSubType(f)
+                codec = Self.codecName(sub)
+                if let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(f)?.pointee {
+                    sampleRate = asbd.mSampleRate
+                    bits = asbd.mBitsPerChannel
+                }
+            }
+            let lossless = ["FLAC", "ALAC", "WAV", "AIFF"].contains(codec)
+            var parts: [String] = []
+            if lossless {
+                parts.append("Lossless")
+                var spec = codec
+                if bits > 0 { spec += " \(bits) бит" }
+                if sampleRate > 0 { spec += " / " + Self.khz(sampleRate) }
+                parts.append(spec)
+            } else {
+                if !codec.isEmpty { parts.append(codec) }
+                let kbps = Int((rate / 1000).rounded())
+                if kbps > 0 { parts.append("\(kbps) кбит/с") }
+                else if sampleRate > 0 { parts.append(Self.khz(sampleRate)) }
+            }
+            let text = parts.joined(separator: " · ")
+            self.quality = text.isEmpty ? (fallback ?? Self.accessLogQuality(item)) : text
+        }
+    }
+
+    private static func khz(_ hz: Double) -> String {
+        let k = hz / 1000
+        return k == k.rounded() ? "\(Int(k)) кГц" : String(format: "%.1f кГц", k).replacingOccurrences(of: ".", with: ",")
+    }
+
+    private static func accessLogQuality(_ item: AVPlayerItem) -> String? {
+        guard let e = item.accessLog()?.events.last else { return nil }
+        let b = e.indicatedBitrate > 0 ? e.indicatedBitrate : e.observedBitrate
+        return b > 0 ? "\(Int(b / 1000)) кбит/с" : nil
+    }
+
+    private static func codecName(_ t: FourCharCode) -> String {
+        switch t {
+        case kAudioFormatMPEGLayer3: return "MP3"
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2, kAudioFormatMPEG4AAC_LD: return "AAC"
+        case kAudioFormatFLAC: return "FLAC"
+        case kAudioFormatAppleLossless: return "ALAC"
+        case kAudioFormatLinearPCM: return "WAV"
+        case kAudioFormatOpus: return "Opus"
+        default: return ""
         }
     }
 

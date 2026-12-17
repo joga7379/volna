@@ -47,6 +47,8 @@ struct Track: Codable, Identifiable, Hashable {
     var bpm: Double?
     /// Имя файла в папке приложения, если трек скачан или импортирован.
     var localFileName: String?
+    /// Известное заранее качество потока (например, у радио: «MP3 · 128 кбит/с»).
+    var quality: String? = nil
 
     var isOffline: Bool { localFileName != nil }
     /// Прямой эфир (радио): без перемотки и длительности.

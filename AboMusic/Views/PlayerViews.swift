@@ -254,12 +254,12 @@ struct NowPlayingView: View {
                 Circle().fill(.red).frame(width: 8, height: 8)
                 Text("ПРЯМОЙ ЭФИР").font(.caption.weight(.heavy))
                 Spacer()
-                SourceBadge(source: t.source)
+                if let q = player.quality { QualityBadge(text: q) }
             }
             .foregroundStyle(.white)
             .frame(height: 40)
         } else {
-            SeekSection(progress: player.progress, source: t.source)
+            SeekSection(progress: player.progress, quality: player.quality)
         }
     }
 
@@ -348,7 +348,7 @@ struct MiniProgressLine: View {
 /// Перемотка и таймеры полноэкранного плеера.
 struct SeekSection: View {
     @ObservedObject var progress: PlaybackProgress
-    let source: TrackSource
+    let quality: String?
     @State private var scrubbing: Double?
 
     var body: some View {
@@ -364,13 +364,33 @@ struct SeekSection: View {
             HStack {
                 Text(value.mmss)
                 Spacer()
-                SourceBadge(source: source)
+                if let quality { QualityBadge(text: quality) }
                 Spacer()
                 Text("−" + max(total - value, 0).mmss)
             }
             .font(.system(size: 12, weight: .semibold).monospacedDigit())
             .foregroundStyle(.white.opacity(0.55))
         }
+    }
+}
+
+/// Плашка качества звука, как «Lossless» в Apple Music.
+struct QualityBadge: View {
+    let text: String
+    private var lossless: Bool { text.hasPrefix("Lossless") }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: lossless ? "waveform.badge.magnifyingglass" : "waveform")
+                .font(.system(size: 11, weight: .bold))
+            Text(text)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 4)
+        .background(Capsule().fill(.white.opacity(0.14)))
+        .foregroundStyle(.white.opacity(lossless ? 0.95 : 0.75))
+        .transition(.opacity)
     }
 }
 

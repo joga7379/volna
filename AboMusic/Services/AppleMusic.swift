@@ -36,12 +36,34 @@ struct AppleMusicClient {
         return results.compactMap(track)
     }
 
-    /// Чарт самых прослушиваемых песен страны (ru — Россия, us — США, gb — Великобритания).
-    func chart(_ cc: String, limit: Int = 50) async throws -> [Track] {
+    private func chartRaw(_ cc: String, limit: Int) async throws -> [[String: Any]] {
         let url = URL(string: "https://rss.applemarketingtools.com/api/v2/\(cc)/music/most-played/\(limit)/songs.json")!
         let obj = try await JSON.fetch(url)
-        let results = ((obj as? [String: Any])?["feed"] as? [String: Any])?["results"] as? [[String: Any]] ?? []
-        return results.compactMap(track)
+        return ((obj as? [String: Any])?["feed"] as? [String: Any])?["results"] as? [[String: Any]] ?? []
+    }
+
+    /// Чарт самых прослушиваемых песен страны (ru — Россия, us — США, gb — Великобритания).
+    func chart(_ cc: String, limit: Int = 50) async throws -> [Track] {
+        try await chartRaw(cc, limit: limit).compactMap(track)
+    }
+
+    /// Новинки: песни из чартов, вышедшие за последние `days` дней, самые свежие сверху.
+    func newReleases(countries: [String] = ["ru", "us"], days: Int = 60) async -> [Track] {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd"
+        let border = Date().addingTimeInterval(-Double(days) * 86400)
+        var dated: [(Date, Track)] = []
+        var seen = Set<String>()
+        for cc in countries {
+            guard let raw = try? await chartRaw(cc, limit: 100) else { continue }
+            for d in raw {
+                guard let s = JSON.string(d["releaseDate"]), let date = df.date(from: String(s.prefix(10))),
+                      date >= border, let t = track(from: d), seen.insert(t.id).inserted else { continue }
+                dated.append((date, t))
+            }
+        }
+        return dated.sorted { $0.0 > $1.0 }.map(\.1)
     }
 }
 

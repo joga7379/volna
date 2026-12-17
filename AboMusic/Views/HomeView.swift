@@ -129,7 +129,7 @@ struct HomeView: View {
         archiveRow
         if !shows.isEmpty { showsRow(title: "Популярные подкасты", shows: Array(shows.prefix(15))) }
         if !jamendoPopular.isEmpty {
-            section("Популярное на Jamendo") { TrackCarousel(tracks: jamendoPopular, cardSize: card, contextID: "jamendo:popular") }
+            section("Creative Commons: популярное") { TrackCarousel(tracks: jamendoPopular, cardSize: card, contextID: "jamendo:popular") }
         }
     }
 
@@ -203,7 +203,7 @@ struct HomeView: View {
                     ForEach(mixGenres, id: \.self) { g in
                         let spec = CollectionSpec(kind: .mix(g))
                         NavigationLink(value: spec) {
-                            LabeledCover(title: "\(g): микс", subtitle: "Audius + Jamendo", tint: spec.tint,
+                            LabeledCover(title: "\(g): микс", subtitle: settings.appleMusicEnabled ? "Apple Music, Audius и нетлейблы" : "Audius и нетлейблы", tint: spec.tint,
                                          icon: "waveform", size: card)
                         }
                         .buttonStyle(PressScale())
@@ -287,7 +287,7 @@ struct HomeView: View {
         trendingSection
         archiveRow
         if !jamendoPopular.isEmpty {
-            section("Популярное на Jamendo") {
+            section("Creative Commons: популярное") {
                 VStack(spacing: 4) {
                     ForEach(Array(jamendoPopular.prefix(15).enumerated()), id: \.element.id) { i, t in
                         TrackRow(track: t, context: jamendoPopular, index: i, contextID: "jamendo:popular")
@@ -486,7 +486,7 @@ struct HomeView: View {
             if force || archiveAlbums.isEmpty { await loadArchive() }
             if Catalog.jamendoEnabled && (force || jamendoPopular.isEmpty) {
                 do { jamendoPopular = try await Catalog.jamendo.popular() }
-                catch { errors.append("Jamendo: \(error.localizedDescription)") }
+                catch { }
             }
             if filter == .all {
                 if force || radioTop.isEmpty { radioTop = (try? await Catalog.radio.top(countryCode: "RU")) ?? [] }
