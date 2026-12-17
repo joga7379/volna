@@ -230,7 +230,8 @@ enum Catalog {
         let a = audius, j = jamendo
         async let aRes: Result<[Track], Error> = sources.contains(.audius)
             ? capture { try await a.search(query) } : .success([])
-        async let jRes: Result<[Track], Error> = sources.contains(.jamendo) && jamendoEnabled
+        let useJamendo = sources.contains(.jamendo) && jamendoEnabled
+        async let jRes: Result<[Track], Error> = useJamendo
             ? capture { try await j.search(query) } : .success([])
         let results = await [("Audius", aRes), ("Jamendo", jRes)]
         var lists: [[Track]] = []
