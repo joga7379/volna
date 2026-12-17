@@ -44,18 +44,8 @@ struct RootView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let wide = geo.size.width >= 700
-            TabView {
-                tab { HomeView() }
-                    .tabItem { Label("Главная", systemImage: "house.fill") }
-                tab { SearchView() }
-                    .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
-                tab { LibraryView() }
-                    .tabItem { Label("Медиатека", systemImage: "books.vertical.fill") }
-                tab { AssistantView() }
-                    .tabItem { Label("Ассистент", systemImage: "waveform") }
-            }
-            .environment(\.isWide, wide)
+            tabs
+                .environment(\.isWide, geo.size.width >= 700)
         }
         .background(Color.black)
         .fullScreenCover(isPresented: $showFullPlayer) {
@@ -72,14 +62,53 @@ struct RootView: View {
         }
     }
 
-    /// Каждая вкладка: свой стек навигации + мини-плеер над таб-баром.
+    private var tabView: some View {
+        TabView {
+            tab { HomeView() }
+                .tabItem { Label("Главная", systemImage: "house.fill") }
+            tab { SearchView() }
+                .tabItem { Label("Поиск", systemImage: "magnifyingglass") }
+            tab { LibraryView() }
+                .tabItem { Label("Медиатека", systemImage: "books.vertical.fill") }
+            tab { AssistantView() }
+                .tabItem { Label("Ассистент", systemImage: "waveform") }
+        }
+    }
+
+    /// iOS 26+: мини-плеер — системный аксессуар таб-бара, как в Apple Music.
+    /// Система сама отодвигает контент (поля ввода, списки) и прячет его, когда ничего не играет.
+    @ViewBuilder
+    private var tabs: some View {
+        if #available(iOS 26.1, *) {
+            tabView
+                .tabViewBottomAccessory(isEnabled: player.current != nil) {
+                    AccessoryPlayer { showFullPlayer = true }
+                }
+                .tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            tabView
+        }
+    }
+
+    /// Каждая вкладка: свой стек навигации. На старых iOS мини-плеер вставляется в саму страницу,
+    /// чтобы он отодвигал контент, а не перекрывал его.
     private func tab<V: View>(@ViewBuilder _ content: () -> V) -> some View {
         NavigationStack {
             content()
                 .navigationDestination(for: CollectionSpec.self) { CollectionView(spec: $0) }
+                .modifier(LegacyMiniPlayerInset { showFullPlayer = true })
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            MiniPlayer { showFullPlayer = true }
+    }
+}
+
+/// Для iOS ниже 26.1: мини-плеер как отступ снизу у самой страницы.
+private struct LegacyMiniPlayerInset: ViewModifier {
+    let onOpen: () -> Void
+    func body(content: Content) -> some View {
+        if #available(iOS 26.1, *) {
+            content
+        } else {
+            content.safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer(onOpen: onOpen) }
         }
     }
 }

@@ -65,6 +65,34 @@ struct MiniPlayer: View {
     }
 }
 
+// MARK: - Мини-плеер в аксессуаре таб-бара (iOS 26+)
+
+struct AccessoryPlayer: View {
+    @EnvironmentObject private var player: Player
+    let onOpen: () -> Void
+
+    var body: some View {
+        if let t = player.current {
+            HStack(spacing: 10) {
+                Artwork(url: t.artworkURL, size: 32, corner: 6)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(t.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    Text(t.artist).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                PlayCircle(isPlaying: player.isPlaying, size: 36, isBuffering: player.isBuffering) { player.togglePlay() }
+                Button { player.next() } label: {
+                    Image(systemName: "forward.fill").font(.system(size: 18, weight: .bold)).frame(width: 36, height: 36)
+                }
+                .foregroundStyle(.white)
+            }
+            .padding(.horizontal, 12)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onOpen)
+        }
+    }
+}
+
 // MARK: - Экран «Сейчас играет» (в стиле Apple Music: размытая обложка, хват сверху, свайп вниз — свернуть)
 
 struct NowPlayingView: View {
