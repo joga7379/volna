@@ -17,6 +17,8 @@ struct HomeView: View {
     @State private var jamendoPopular: [Track] = []
     @State private var radioTop: [Track] = []
     @State private var radioWorld: [Track] = []
+    @State private var hitsRu: [Track] = []
+    @State private var hitsWest: [Track] = []
     @State private var shows: [PodcastShow] = []
     @State private var booksRu: [AudiobookRef] = []
     @State private var booksNew: [AudiobookRef] = []
@@ -330,6 +332,12 @@ struct HomeView: View {
             }
             .padding(.horizontal, 16)
         }
+        if !hitsRu.isEmpty {
+            section("Хиты России") { TrackCarousel(tracks: hitsRu, cardSize: card * 0.8, contextID: "radio:hits-ru") }
+        }
+        if !hitsWest.isEmpty {
+            section("Западные хиты") { TrackCarousel(tracks: hitsWest, cardSize: card * 0.8, contextID: "radio:hits-west") }
+        }
         stationList("Популярное в России", radioTop, id: "radio:ru")
         stationList("Популярное в мире", radioWorld, id: "radio:world")
     }
@@ -470,6 +478,8 @@ struct HomeView: View {
                 catch { errors.append("Радио: \(error.localizedDescription)") }
             }
             if force || radioWorld.isEmpty { radioWorld = (try? await Catalog.radio.top()) ?? [] }
+            if force || hitsRu.isEmpty { hitsRu = (try? await Catalog.radio.hitsRussia()) ?? [] }
+            if force || hitsWest.isEmpty { hitsWest = (try? await Catalog.radio.hitsWest()) ?? [] }
         case .podcasts:
             if force || shows.isEmpty { shows = await Catalog.podcasts.top() }
         case .books:

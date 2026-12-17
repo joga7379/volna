@@ -372,8 +372,10 @@ final class Assistant: ObservableObject {
             if !t.properties.isEmpty { d["parameters"] = geminiSchema(t.schema) }
             return d
         }
-        let model = s.aiModel.trimmingCharacters(in: .whitespaces)
-        let url = "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
+        let chosen = s.aiModel.trimmingCharacters(in: .whitespaces)
+        // Запасные модели на случай перегрузки (503) или исчерпанного лимита (429).
+        var models: [String] = []
+        for m in [chosen, "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"] where !m.isEmpty && !models.contains(m) { models.append(m) }
 
         for _ in 0..<8 {
             let body: [String: Any] = [
@@ -381,7 +383,7 @@ final class Assistant: ObservableObject {
                 "contents": history,
                 "tools": [["functionDeclarations": decls]]
             ]
-            let resp = try await post(url, body: body, headers: ["x-goog-api-key": s.effectiveAIKey])
+            let resp = try await geminiPost(body: body, key: s.effectiveAIKey, models: models)
             guard let cand = (resp["candidates"] as? [[String: Any]])?.first,
                   let content = cand["content"] as? [String: Any] else {
                 let reason = ((resp["promptFeedback"] as? [String: Any])?["blockReason"] as? String) ?? "пустой ответ"
@@ -411,6 +413,29 @@ final class Assistant: ObservableObject {
         return "Готово."
     }
 
+    /// Повторы с паузой и переход на запасную модель при 503/429/500.
+    private func geminiPost(body: [String: Any], key: String, models: [String]) async throws -> [String: Any] {
+        var lastError: Error = APIError.message("Gemini недоступен")
+        for model in models {
+            let url = "https://generativelanguage.googleapis.com/v1beta/models/\(model):generateContent"
+            for attempt in 0..<2 {
+                do {
+                    return try await post(url, body: body, headers: ["x-goog-api-key": key])
+                } catch let e as HTTPStatusError where [429, 500, 503].contains(e.status) {
+                    lastError = e
+                    if attempt == 0 { try await Task.sleep(for: .milliseconds(1200)) }
+                } catch let e as HTTPStatusError where e.status == 404 {
+                    lastError = e
+                    break   // такой модели нет — сразу следующая
+                }
+            }
+        }
+        if let e = lastError as? HTTPStatusError, [429, 500, 503].contains(e.status) {
+            throw APIError.message("Gemini сейчас перегружен. Попробуй через минуту или переключись на Claude/OpenAI в настройках.")
+        }
+        throw lastError
+    }
+
     // MARK: HTTP
 
     private func post(_ url: String, body: [String: Any], headers: [String: String]) async throws -> [String: Any] {
@@ -422,6 +447,10 @@ final class Assistant: ObservableObject {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            if [404, 429, 500, 503].contains(http.statusCode) {
+                let e = (json["error"] as? [String: Any])?["message"] as? String
+                throw HTTPStatusError(status: http.statusCode, message: e ?? "код \(http.statusCode)")
+            }
             let errObj = (json["error"] as? [String: Any]) ?? ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]])?.first?["error"] as? [String: Any]
             let err = errObj
             let msg = err?["message"] as? String ?? "код \(http.statusCode)"
@@ -429,4 +458,11 @@ final class Assistant: ObservableObject {
         }
         return json
     }
+}
+
+/// Ошибка HTTP с кодом — чтобы решать, повторять ли запрос.
+struct HTTPStatusError: LocalizedError {
+    let status: Int
+    let message: String
+    var errorDescription: String? { message }
 }

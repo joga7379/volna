@@ -82,6 +82,33 @@ struct RadioClient {
         return try await fetch("/json/stations/search", q).compactMap(parse)
     }
 
+    /// Популярные станции страны с заданными тегами (все теги должны совпасть).
+    func top(countryCode: String, tags: String) async throws -> [Track] {
+        var q = base
+        q["countrycode"] = countryCode
+        q["tagList"] = tags
+        return try await fetch("/json/stations/search", q).compactMap(parse)
+    }
+
+    /// Хиты: российские поп-станции.
+    func hitsRussia() async throws -> [Track] {
+        try await top(countryCode: "RU", tags: "pop")
+    }
+
+    /// Хиты Запада: топ-40 США и хиты Великобритании.
+    func hitsWest() async throws -> [Track] {
+        async let us = (try? await top(countryCode: "US", tags: "top 40")) ?? []
+        async let gb = (try? await top(countryCode: "GB", tags: "hits")) ?? []
+        let a = await us, b = await gb
+        var list: [Track] = []
+        for i in 0..<max(a.count, b.count) {
+            if i < a.count { list.append(a[i]) }
+            if i < b.count { list.append(b[i]) }
+        }
+        if list.isEmpty { throw APIError.message("Станции не найдены") }
+        return list
+    }
+
     func search(_ name: String) async throws -> [Track] {
         var q = base
         q["name"] = name
