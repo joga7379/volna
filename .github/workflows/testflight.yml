@@ -19,26 +19,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compile:
-    name: Проверка компиляции (без подписи)
+  unsigned:
+    name: IPA без подписи
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 40
+    permissions:
+      contents: write
     env:
-      BUNDLE_ID: app.abomusic.check
+      BUNDLE_ID: com.joga7379.abomusic
       TEAM_ID: ""
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen xcbeautify && xcodegen generate
-      - name: Сборка для симулятора
+      - name: Сборка под iPhone без подписи
         run: |
           set -o pipefail
-          xcodebuild build \
+          xcodebuild archive \
             -project AboMusic.xcodeproj -scheme AboMusic \
-            -destination "generic/platform=iOS Simulator" \
-            CODE_SIGNING_ALLOWED=NO | xcbeautify
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/AboMusic.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | xcbeautify
+      - name: Упаковать IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/AboMusic.xcarchive/Products/Applications/AboMusic.app build/Payload/
+          cd build && zip -qry AboMusic-unsigned.ipa Payload && ls -la AboMusic-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AboMusic-unsigned-${{ github.run_number }}
+          path: build/AboMusic-unsigned.ipa
+          retention-days: 30
+      - name: Опубликовать в релизе latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/AboMusic-unsigned.ipa \
+            --title "АбоМьюзик (сборка ${{ github.run_number }}, без подписи)" \
+            --notes "IPA без подписи. Подпиши своим сертификатом (ESign, Sideloadly, Scarlet и т.п.) и установи." \
+            --target "${{ github.sha }}"
 
   build:
-    needs: compile
+    needs: unsigned
     runs-on: macos-26-intel
     timeout-minutes: 45
     env:
