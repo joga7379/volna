@@ -1,0 +1,359 @@
+import Foundation
+
+/// Музыкальный ассистент: LLM с инструментами, которые реально управляют плеером и медиатекой.
+@MainActor
+final class Assistant: ObservableObject {
+    static let shared = Assistant()
+
+    struct Message: Identifiable, Equatable {
+        enum Role { case user, assistant, action }
+        let id = UUID()
+        let role: Role
+        var text: String
+    }
+
+    @Published private(set) var messages: [Message] = [
+        Message(role: .assistant, text: "Привет! Скажи, что включить: настроение, жанр, артиста или «сет на 30 минут для пробежки».")
+    ]
+    @Published private(set) var isThinking = false
+
+    /// История в формате выбранного API.
+    private var history: [[String: Any]] = []
+    private var historyProvider: AppSettings.AIProvider?
+    /// Треки, которые ассистент видел в результатах инструментов (id → трек).
+    private var seen: [String: Track] = [:]
+
+    func reset() {
+        history = []
+        seen = [:]
+        messages = [Message(role: .assistant, text: "Начнём заново. Что поставить?")]
+    }
+
+    func send(_ text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isThinking else { return }
+        let settings = AppSettings.shared
+        messages.append(Message(role: .user, text: trimmed))
+        guard !settings.aiKey.isEmpty else {
+            messages.append(Message(role: .assistant, text: "Добавь ключ API в Настройках (вкладка «Ещё»), и я заработаю."))
+            return
+        }
+        if historyProvider != settings.aiProvider { history = []; historyProvider = settings.aiProvider }
+        isThinking = true
+        defer { isThinking = false }
+
+        do {
+            let reply: String
+            switch settings.aiProvider {
+            case .anthropic: reply = try await runAnthropic(user: trimmed)
+            case .openai: reply = try await runOpenAI(user: trimmed)
+            }
+            let final = reply.isEmpty ? "Готово." : reply
+            messages.append(Message(role: .assistant, text: final))
+            if settings.speakReplies { Voice.shared.speak(final) }
+        } catch {
+            messages.append(Message(role: .assistant, text: "Ошибка: \(error.localizedDescription)"))
+        }
+        trimHistory()
+    }
+
+    private func trimHistory() {
+        // Держим контекст коротким: последние ~30 сообщений,
+        // начинаем всегда с обычной реплики пользователя.
+        guard history.count > 30 else { return }
+        var cut = history.count - 30
+        while cut < history.count {
+            let m = history[cut]
+            let isUserText = (m["role"] as? String) == "user" && (m["content"] is String)
+            if isUserText { break }
+            cut += 1
+        }
+        history.removeFirst(cut)
+    }
+
+    // MARK: Системная подсказка
+
+    private var systemPrompt: String {
+        let p = Player.shared
+        var now = "Сейчас ничего не играет."
+        if let t = p.current {
+            now = "Сейчас: «\(t.title)» — \(t.artist) (\(t.source.title)), \(p.isPlaying ? "играет" : "пауза"). В очереди дальше: \(p.upNext.count)."
+        }
+        return """
+        Ты — музыкальный ассистент в iOS-плеере «Волна». Отвечай по-русски, коротко (1–2 предложения), дружелюбно.
+        Каталоги: Audius (независимые артисты, много хип-хопа, электроники, битов) и Jamendo (музыка под Creative Commons), плюс личные файлы пользователя.
+        Мейнстримных артистов с крупных лейблов в каталогах обычно нет — если не нашёл, честно скажи и предложи похожее по настроению.
+        Всегда используй инструменты, чтобы найти и включить музыку, а не просто советуй. Для «сета» или «плейлиста» ищи несколькими запросами,
+        собирай 10–20 треков и учитывай длительность, если пользователь назвал время. Включай только треки с id из результатов инструментов.
+        \(now)
+        """
+    }
+
+    // MARK: Инструменты
+
+    private struct Tool {
+        let name: String
+        let description: String
+        let properties: [String: Any]
+        let required: [String]
+
+        var schema: [String: Any] {
+            ["type": "object", "properties": properties, "required": required]
+        }
+    }
+
+    private let tools: [Tool] = [
+        Tool(name: "search_tracks",
+             description: "Поиск треков в Audius и Jamendo по запросу: название, артист, жанр, настроение (лучше на английском: 'lofi', 'phonk', 'trap beat').",
+             properties: [
+                "query": ["type": "string"],
+                "source": ["type": "string", "enum": ["all", "audius", "jamendo"]] as [String: Any]
+             ],
+             required: ["query"]),
+        Tool(name: "get_trending",
+             description: "Популярные сейчас треки. genre для Audius: Electronic, Hip-Hop/Rap, Lo-Fi, Pop, Rock, Ambient, House, Techno, Trap, R&B/Soul, Alternative и др.",
+             properties: [
+                "source": ["type": "string", "enum": ["audius", "jamendo"]] as [String: Any],
+                "genre": ["type": "string"]
+             ],
+             required: ["source"]),
+        Tool(name: "get_library",
+             description: "Треки пользователя: избранное, недавние, скачанные/свои файлы, или список плейлистов.",
+             properties: ["kind": ["type": "string", "enum": ["favorites", "recent", "offline", "playlists"]] as [String: Any]],
+             required: ["kind"]),
+        Tool(name: "play_tracks",
+             description: "Включить треки по id. mode: replace — заменить очередь и начать; next — сразу после текущего; append — в конец очереди.",
+             properties: [
+                "track_ids": ["type": "array", "items": ["type": "string"]] as [String: Any],
+                "mode": ["type": "string", "enum": ["replace", "next", "append"]] as [String: Any]
+             ],
+             required: ["track_ids"]),
+        Tool(name: "start_radio",
+             description: "Бесконечное радио из похожих треков на основе текущего трека (или указанного track_id).",
+             properties: ["track_id": ["type": "string"]],
+             required: []),
+        Tool(name: "control",
+             description: "Управление плеером.",
+             properties: ["action": ["type": "string", "enum": ["pause", "resume", "next", "previous", "shuffle_on", "shuffle_off", "repeat_one", "repeat_all", "repeat_off", "like", "clear_queue"]] as [String: Any]],
+             required: ["action"]),
+        Tool(name: "create_playlist",
+             description: "Сохранить плейлист в медиатеку.",
+             properties: [
+                "name": ["type": "string"],
+                "track_ids": ["type": "array", "items": ["type": "string"]] as [String: Any]
+             ],
+             required: ["name", "track_ids"]),
+        Tool(name: "now_playing",
+             description: "Что играет сейчас и что дальше в очереди.",
+             properties: [:],
+             required: [])
+    ]
+
+    private func summarize(_ tracks: [Track], limit: Int = 25) -> [[String: Any]] {
+        tracks.prefix(limit).map { t in
+            seen[t.id] = t
+            return t.assistantSummary
+        }
+    }
+
+    private func lookup(_ id: String) -> Track? {
+        seen[id] ?? Library.shared.track(id) ?? Player.shared.queue.first { $0.id == id }
+    }
+
+    private func runTool(_ name: String, _ input: [String: Any]) async -> String {
+        let player = Player.shared
+        let library = Library.shared
+        var result: [String: Any]
+
+        switch name {
+        case "search_tracks":
+            let q = input["query"] as? String ?? ""
+            let src = input["source"] as? String ?? "all"
+            let sources: Set<TrackSource> = src == "audius" ? [.audius] : src == "jamendo" ? [.jamendo] : [.audius, .jamendo]
+            let r = await Catalog.search(q, sources: sources)
+            result = ["tracks": summarize(r.tracks), "errors": r.errors]
+
+        case "get_trending":
+            let genre = input["genre"] as? String
+            do {
+                let list: [Track]
+                if (input["source"] as? String) == "jamendo" {
+                    list = try await Catalog.jamendo.popular(tags: genre?.lowercased())
+                } else {
+                    list = try await Catalog.audius.trending(genre: genre)
+                }
+                result = ["tracks": summarize(list)]
+            } catch {
+                result = ["error": error.localizedDescription]
+            }
+
+        case "get_library":
+            switch input["kind"] as? String {
+            case "favorites": result = ["tracks": summarize(library.favoriteTracks, limit: 50)]
+            case "recent": result = ["tracks": summarize(library.recentTracks, limit: 30)]
+            case "offline": result = ["tracks": summarize(library.offlineTracks, limit: 50)]
+            default:
+                result = ["playlists": library.playlists.map { p in
+                    ["name": p.name, "tracks": summarize(library.tracks(in: p), limit: 50)] as [String: Any]
+                }]
+            }
+
+        case "play_tracks":
+            let ids = input["track_ids"] as? [String] ?? []
+            let list = ids.compactMap(lookup)
+            if list.isEmpty {
+                result = ["error": "Неизвестные id. Сначала найди треки через search_tracks."]
+            } else {
+                switch input["mode"] as? String {
+                case "next": for t in list.reversed() { player.playNext(t) }
+                case "append": player.enqueue(list)
+                default: player.play(list)
+                }
+                messages.append(Message(role: .action, text: "▶︎ \(list.count == 1 ? "«\(list[0].title)»" : "\(list.count) треков")"))
+                result = ["ok": true, "count": list.count]
+            }
+
+        case "start_radio":
+            if let id = input["track_id"] as? String, let t = lookup(id) {
+                if player.current?.id != t.id { player.play(t) }
+                player.extendWithSimilar(seed: t)
+                result = ["ok": true]
+            } else if let t = player.current {
+                player.extendWithSimilar(seed: t)
+                result = ["ok": true]
+            } else {
+                result = ["error": "Ничего не играет — сначала включи трек."]
+            }
+            messages.append(Message(role: .action, text: "📻 Радио по похожим"))
+
+        case "control":
+            let action = input["action"] as? String ?? ""
+            switch action {
+            case "pause": player.pause()
+            case "resume": player.resume()
+            case "next": player.next()
+            case "previous": player.previous()
+            case "shuffle_on": player.shuffle = true
+            case "shuffle_off": player.shuffle = false
+            case "repeat_one": player.repeatMode = .one
+            case "repeat_all": player.repeatMode = .all
+            case "repeat_off": player.repeatMode = .off
+            case "like": if let t = player.current, !library.isFavorite(t) { library.toggleFavorite(t) }
+            case "clear_queue": player.clearUpNext()
+            default: break
+            }
+            result = ["ok": true]
+
+        case "create_playlist":
+            let ids = input["track_ids"] as? [String] ?? []
+            let list = ids.compactMap(lookup)
+            let p = library.createPlaylist(input["name"] as? String ?? "Плейлист", tracks: list)
+            messages.append(Message(role: .action, text: "💾 Плейлист «\(p.name)» · \(list.count)"))
+            result = ["ok": true, "saved": list.count]
+
+        case "now_playing":
+            result = [
+                "current": player.current.map { summarize([$0]).first as Any } ?? NSNull(),
+                "playing": player.isPlaying,
+                "up_next": summarize(player.upNext, limit: 15)
+            ]
+
+        default:
+            result = ["error": "Нет такого инструмента"]
+        }
+
+        let data = (try? JSONSerialization.data(withJSONObject: result)) ?? Data("{}".utf8)
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    // MARK: Anthropic
+
+    private func runAnthropic(user: String) async throws -> String {
+        let s = AppSettings.shared
+        history.append(["role": "user", "content": user])
+        let toolDefs = tools.map { ["name": $0.name, "description": $0.description, "input_schema": $0.schema] as [String: Any] }
+
+        for _ in 0..<8 {
+            let body: [String: Any] = [
+                "model": s.aiModel,
+                "max_tokens": 1024,
+                "system": systemPrompt,
+                "tools": toolDefs,
+                "messages": history
+            ]
+            let resp = try await post("https://api.anthropic.com/v1/messages", body: body, headers: [
+                "x-api-key": s.aiKey,
+                "anthropic-version": "2023-06-01"
+            ])
+            let content = resp["content"] as? [[String: Any]] ?? []
+            history.append(["role": "assistant", "content": content])
+
+            let toolUses = content.filter { ($0["type"] as? String) == "tool_use" }
+            let text = content.compactMap { ($0["type"] as? String) == "text" ? $0["text"] as? String : nil }.joined(separator: "\n")
+            if toolUses.isEmpty { return text }
+
+            var results: [[String: Any]] = []
+            for use in toolUses {
+                let out = await runTool(use["name"] as? String ?? "", use["input"] as? [String: Any] ?? [:])
+                results.append(["type": "tool_result", "tool_use_id": use["id"] as? String ?? "", "content": out])
+            }
+            history.append(["role": "user", "content": results])
+        }
+        return "Готово."
+    }
+
+    // MARK: OpenAI
+
+    private func runOpenAI(user: String) async throws -> String {
+        let s = AppSettings.shared
+        history.append(["role": "user", "content": user])
+        let toolDefs = tools.map {
+            ["type": "function", "function": ["name": $0.name, "description": $0.description, "parameters": $0.schema] as [String: Any]] as [String: Any]
+        }
+
+        for _ in 0..<8 {
+            let body: [String: Any] = [
+                "model": s.aiModel,
+                "messages": [["role": "system", "content": systemPrompt]] + history,
+                "tools": toolDefs
+            ]
+            let resp = try await post("https://api.openai.com/v1/chat/completions", body: body, headers: [
+                "Authorization": "Bearer \(s.aiKey)"
+            ])
+            guard let choice = (resp["choices"] as? [[String: Any]])?.first,
+                  let msg = choice["message"] as? [String: Any] else { throw APIError.message("Пустой ответ модели") }
+            var stored: [String: Any] = ["role": "assistant", "content": msg["content"] ?? NSNull()]
+            let calls = msg["tool_calls"] as? [[String: Any]] ?? []
+            if !calls.isEmpty { stored["tool_calls"] = calls }
+            history.append(stored)
+            if calls.isEmpty { return msg["content"] as? String ?? "" }
+
+            for call in calls {
+                let fn = call["function"] as? [String: Any] ?? [:]
+                let argsString = fn["arguments"] as? String ?? "{}"
+                let args = (try? JSONSerialization.jsonObject(with: Data(argsString.utf8))) as? [String: Any] ?? [:]
+                let out = await runTool(fn["name"] as? String ?? "", args)
+                history.append(["role": "tool", "tool_call_id": call["id"] as? String ?? "", "content": out])
+            }
+        }
+        return "Готово."
+    }
+
+    // MARK: HTTP
+
+    private func post(_ url: String, body: [String: Any], headers: [String: String]) async throws -> [String: Any] {
+        var req = URLRequest(url: URL(string: url)!, timeoutInterval: 60)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let err = json["error"] as? [String: Any]
+            let msg = err?["message"] as? String ?? "код \(http.statusCode)"
+            throw APIError.message(msg)
+        }
+        return json
+    }
+}
