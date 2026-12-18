@@ -670,7 +670,7 @@ final class SystemVolume: NSObject, ObservableObject {
 
     override init() {
         super.init()
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // Сессию здесь НЕ активируем: повторная активация прерывает системный плеер Apple Music.
         obs = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, ch in
             let v = ch.newValue ?? 0
             Task { @MainActor in self?.apply(v) }
