@@ -53,8 +53,7 @@ struct HomeView: View {
                 case .music: musicContent
                 case .radio: radioContent
                 case .podcasts: podcastContent
-                case .books:
-            if settings.appleMusicEnabled && (force || amBooks.isEmpty) { amBooks = await Catalog.appleMusic.audiobookShelf() } bookContent
+                case .books: bookContent
                 }
                 ForEach(errors, id: \.self) { ErrorBanner(text: $0).padding(.horizontal) }
                 Spacer(minLength: 24)
@@ -502,6 +501,7 @@ struct HomeView: View {
         case .podcasts:
             if force || shows.isEmpty { shows = await Catalog.podcasts.top() }
         case .books:
+            if settings.appleMusicEnabled && (force || amBooks.isEmpty) { amBooks = await Catalog.appleMusic.audiobookShelf() }
             if force || booksRu.isEmpty { booksRu = (try? await Catalog.books.russian()) ?? [] }
             if force || booksNew.isEmpty {
                 do { booksNew = try await Catalog.books.latest() }
