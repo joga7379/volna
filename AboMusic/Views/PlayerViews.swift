@@ -630,10 +630,12 @@ struct VolumeBar: View {
                 .scaleEffect(dragging && volume.level < 0.02 ? 1.25 : 1)
             ElasticBar(value: Double(volume.level), dimmed: true) {
                 dragging = true
+                volume.isDragging = true
             } onChange: { v in
                 volume.set(Float(v))
             } onEnd: {
                 dragging = false
+                volume.isDragging = false
             }
             Image(systemName: "speaker.wave.3.fill")
                 .font(.system(size: 13, weight: .semibold))
@@ -646,19 +648,61 @@ struct VolumeBar: View {
     }
 }
 
-/// Системная громкость: читаем из AVAudioSession, меняем через скрытый MPVolumeView
-/// (он же прячет стандартный индикатор громкости iOS).
+/// Системная громкость. Следим тремя способами сразу, чтобы ползунок всегда совпадал
+/// с кнопками на корпусе и Пунктом управления:
+/// 1) KVO outputVolume, 2) системное уведомление об изменении громкости,
+/// 3) значение скрытого системного слайдера (MPVolumeView обновляет его сам) + лёгкий опрос как страховка.
 @MainActor
-final class SystemVolume: ObservableObject {
+final class SystemVolume: NSObject, ObservableObject {
     @Published var level: Float = AVAudioSession.sharedInstance().outputVolume
-    weak var slider: UISlider?
+    /// Пока пользователь тянет ползунок, внешние обновления не перебивают палец.
+    var isDragging = false
+    weak var slider: UISlider? {
+        didSet {
+            oldValue?.removeTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+            slider?.addTarget(self, action: #selector(sliderChanged(_:)), for: .valueChanged)
+            if let v = slider?.value { apply(v) }
+        }
+    }
     private var obs: NSKeyValueObservation?
+    private var timer: Timer?
+    private var tokens: [NSObjectProtocol] = []
 
-    init() {
+    override init() {
+        super.init()
+        try? AVAudioSession.sharedInstance().setActive(true)
         obs = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, ch in
             let v = ch.newValue ?? 0
-            Task { @MainActor in self?.level = v }
+            Task { @MainActor in self?.apply(v) }
         }
+        for name in ["SystemVolumeDidChange", "AVSystemController_SystemVolumeDidChangeNotification"] {
+            let t = NotificationCenter.default.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
+                let v = (note.userInfo?["Volume"] as? Float) ?? (note.userInfo?["AVSystemController_AudioVolumeNotificationParameter"] as? Float)
+                MainActor.assumeIsolated { self?.refresh(hint: v) }
+            }
+            tokens.append(t)
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh(hint: nil) }
+        }
+    }
+
+    deinit {
+        timer?.invalidate()
+        tokens.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
+    @objc private func sliderChanged(_ s: UISlider) { apply(s.value) }
+
+    private func refresh(hint: Float?) {
+        if let hint { apply(hint); return }
+        // Скрытый системный слайдер — самый надёжный источник; затем сессия.
+        if let v = slider?.value { apply(v) } else { apply(AVAudioSession.sharedInstance().outputVolume) }
+    }
+
+    private func apply(_ v: Float) {
+        guard !isDragging, abs(v - level) > 0.004 else { return }
+        withAnimation(.easeOut(duration: 0.15)) { level = v }
     }
 
     func set(_ v: Float) {
@@ -671,15 +715,27 @@ final class SystemVolume: ObservableObject {
 struct SystemVolumeHost: UIViewRepresentable {
     let volume: SystemVolume
     func makeUIView(context: Context) -> MPVolumeView {
-        let v = MPVolumeView(frame: CGRect(x: -100, y: -100, width: 1, height: 1))
+        let v = MPVolumeView(frame: CGRect(x: -100, y: -100, width: 2, height: 2))
         v.alpha = 0.01
-        let slider = v.subviews.compactMap { $0 as? UISlider }.first
-        Task { @MainActor in
-            volume.slider = slider ?? v.subviews.compactMap { $0 as? UISlider }.first
-        }
+        v.isUserInteractionEnabled = false
+        attach(v)
         return v
     }
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+    func updateUIView(_ uiView: MPVolumeView, context: Context) { attach(uiView) }
+
+    /// Слайдер внутри MPVolumeView появляется не сразу — подхватываем его, когда он есть.
+    private func attach(_ v: MPVolumeView) {
+        let vol = volume
+        Task { @MainActor in
+            for _ in 0..<10 {
+                if let s = v.subviews.compactMap({ $0 as? UISlider }).first {
+                    if vol.slider !== s { vol.slider = s }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+        }
+    }
 }
 
 /// Устройство вывода звука (AirPods, колонка), как подпись в Apple Music.
