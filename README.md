@@ -1,56 +1,48 @@
 # АбоМьюзик
 
-Музыкальный плеер для iPhone на SwiftUI:
+Музыкальный плеер для iPhone (включая раскрытый и сложенный iPhone Duo) на Swift и SwiftUI.
 
-- **Каталоги:** Audius (независимые артисты, хип-хоп, электроника, биты) и Jamendo (музыка под Creative Commons), плюс свои файлы.
-- **Плеер:** фоновое воспроизведение, экран блокировки, AirPods, очередь, перемешивание, повтор, радио из похожих треков после конца очереди.
-- **Медиатека:** избранное, плейлисты, недавнее, офлайн (если артист разрешил скачивание), импорт MP3, M4A, WAV, FLAC из «Файлов».
-- **Ассистент:** чат и голос (русский). Сам ищет, включает, собирает сеты и плейлисты. Работает через Claude или OpenAI, ключ вводится в настройках приложения.
+## Возможности
+
+- **Apple Music** по подписке пользователя: поиск, чарты России и мира, полные треки через системный плеер iOS.
+- **Audius**: независимые артисты, хип-хоп, электроника, биты.
+- **Internet Archive**: нетлейблы и музыка под Creative Commons.
+- **Интернет-радио**: тысячи живых станций по жанрам, хиты России и Запада.
+- **Подкасты** из каталога Apple и **аудиокниги** LibriVox. Приложение запоминает место, где ты остановился, есть скорость 0.8–2x и перемотка −15/+30 секунд.
+- **Свои файлы**: MP3, M4A, WAV, FLAC из «Файлов».
+- **Главная**: миксы по жанрам, станции по артистам, «Радар новинок», «Открытия недели».
+- **Поиск** с плитками категорий и недавними запросами.
+- **Плеер** в стиле Apple Music:
+  - свайп вниз сворачивает плеер;
+  - на заднем плане размытая обложка;
+  - под временем трека плашка качества (кодек и битрейт);
+  - AirPlay, очередь, повтор, перемешивание.
+- **Медиатека**: избранное, плейлисты, офлайн-загрузки, скрытые треки.
+- **Ассистент** (чат и голос) на Claude, OpenAI или Gemini: сам ищет, включает и собирает сеты.
+- **OLED-тема**, все ориентации, широкая раскладка для раскрытого Duo.
 
 ## Сборка
 
-Каждый push в `main` запускает GitHub Actions:
+Каждый push в `main` собирает IPA **без подписи** на облачном Mac с Xcode 27 (SDK iOS 27, нужен для полноэкранного режима на iPhone Duo). Готовый файл публикуется в релизе `latest`:
 
-1. **Проверка компиляции.** Работает всегда, секреты не нужны.
-2. **Сборка IPA.** Подписывает автоматически через API-ключ App Store Connect, сохраняет IPA в артефактах запуска и отправляет сборку в TestFlight.
+```
+https://github.com/joga7379/volna/releases/download/latest/AboMusic-unsigned.ipa
+```
 
-Вручную: вкладка **Actions** → **Build IPA → TestFlight** → **Run workflow**.
+IPA подписывается своим сертификатом (ESign, Sideloadly и т.п.) и ставится на iPhone.
 
-## Разовая настройка
+## Ключи
 
-### 1. Apple Developer
+Ключи в репозитории не хранятся. Их вводят в приложении (⚙️ на главной), и они сохраняются в Keychain на устройстве:
 
-1. [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list) → **Identifiers** → **+** → **App IDs** → **App**. Bundle ID, например, `com.joga7379.abomusic`.
-2. [App Store Connect](https://appstoreconnect.apple.com) → **Apps** → **+** → **New App**: платформа iOS, имя «АбоМьюзик» (или другое, если занято), выбери этот Bundle ID, SKU любой.
-3. **Users and Access** → **Integrations** → **App Store Connect API** → **Team Keys** → **+**: роль **Admin** (нужна, чтобы Xcode мог сам выпустить сертификат и профиль). Скачай `.p8`, это можно сделать **только один раз**. Запиши **Key ID** и **Issuer ID**.
-4. **Team ID** смотри в [Membership](https://developer.apple.com/account#MembershipDetailsCard).
-
-### 2. Секреты GitHub
-
-Репозиторий → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
-
-| Имя | Значение |
-|---|---|
-| `BUNDLE_ID` | `com.joga7379.abomusic` (тот же, что в шаге 1) |
-| `TEAM_ID` | 10 символов из Membership |
-| `ASC_KEY_ID` | Key ID ключа |
-| `ASC_ISSUER_ID` | Issuer ID (UUID над списком ключей) |
-| `ASC_KEY_P8` | всё содержимое файла `.p8`, включая строки `-----BEGIN/END PRIVATE KEY-----` |
-
-После этого: **Actions** → **Run workflow**. Через 10–15 минут сборка появится в App Store Connect → TestFlight. Добавь себя во внутренние тестировщики (**Internal Testing**), и она придёт в приложение TestFlight на iPhone.
-
-## Ключи внутри приложения
-
-Вкладка **Ещё**:
-- **Ключ API** для ассистента (Anthropic или OpenAI).
-- **Jamendo client_id.** Бесплатный, бери на [devportal.jamendo.com](https://devportal.jamendo.com). Пока его нет, работает тестовый ключ.
-
-Ключи хранятся только в Keychain на телефоне.
+- **Ассистент:** ключ Claude, OpenAI или Gemini.
+- **Audius:** API Key и Bearer Token с [api.audius.co/plans](https://api.audius.co/plans), бесплатно.
+- **Apple Music:** ключ не нужен, только подписка и разрешение доступа к «Медиа и Apple Music».
 
 ## Локальная разработка (Mac)
 
 ```bash
 brew install xcodegen
-BUNDLE_ID=com.joga7379.abomusic TEAM_ID=XXXXXXXXXX xcodegen generate
+BUNDLE_ID=com.joga7379.abomusic TEAM_ID= xcodegen generate
 open AboMusic.xcodeproj
 ```

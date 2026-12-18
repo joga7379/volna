@@ -1,0 +1,67 @@
+name: Сборка IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
+jobs:
+  unsigned:
+    name: IPA без подписи
+    # Xcode 27 + SDK iOS 27: без него раскрытый iPhone Duo запускает приложение в режиме совместимости (полосы по краям).
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      BUNDLE_ID: com.joga7379.abomusic
+      TEAM_ID: ""
+    steps:
+      - uses: actions/checkout@v4
+      - name: Новейший Xcode (нужен свежий SDK для iPhone Duo)
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          echo "Выбран: $X"
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+      - run: brew install xcodegen xcbeautify && xcodegen generate
+      - name: Сборка под iPhone без подписи
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project AboMusic.xcodeproj -scheme AboMusic \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/AboMusic.xcarchive \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" | xcbeautify
+      - name: Упаковать IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/AboMusic.xcarchive/Products/Applications/AboMusic.app build/Payload/
+          cd build && zip -qry AboMusic-unsigned.ipa Payload && ls -la AboMusic-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AboMusic-unsigned-${{ github.run_number }}
+          path: build/AboMusic-unsigned.ipa
+          retention-days: 30
+      - name: Опубликовать в релизе latest
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/AboMusic-unsigned.ipa \
+            --title "АбоМьюзик (сборка ${{ github.run_number }}, без подписи)" \
+            --notes "IPA без подписи. Подпиши своим сертификатом (ESign, Sideloadly, Scarlet и т.п.) и установи." \
+            --target "${{ github.sha }}"
+

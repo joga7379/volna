@@ -82,9 +82,6 @@ final class AppSettings: ObservableObject {
     @Published var aiKey: String {
         didSet { Keychain.set(aiKey, for: aiProvider.keychainName) }
     }
-    @Published var jamendoClientID: String {
-        didSet { Keychain.set(jamendoClientID, for: "jamendoClientID") }
-    }
     @Published var audiusAPIKey: String {
         didSet { Keychain.set(audiusAPIKey, for: "audiusAPIKey") }
     }
@@ -101,9 +98,6 @@ final class AppSettings: ObservableObject {
     @Published var speakReplies: Bool {
         didSet { UserDefaults.standard.set(speakReplies, forKey: "speakReplies") }
     }
-
-    /// Свой client_id Jamendo (общий тестовый ключ Jamendo заблокировал).
-    var effectiveJamendoClientID: String { jamendoClientID.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Заголовки для Audius: ключ и токен с api.audius.co/plans.
     /// Ключ ассистента: введённый в настройках, иначе вписанный в личную сборку (только для Gemini).
@@ -134,7 +128,6 @@ final class AppSettings: ObservableObject {
         aiProvider = provider
         aiModel = d.string(forKey: "aiModel.\(provider.rawValue)") ?? d.string(forKey: "aiModel") ?? provider.defaultModel
         aiKey = Keychain.get(provider.keychainName) ?? ""
-        jamendoClientID = Keychain.get("jamendoClientID") ?? ""
         audiusAPIKey = Keychain.get("audiusAPIKey") ?? ""
         audiusBearer = Keychain.get("audiusBearer") ?? ""
         autoplaySimilar = d.object(forKey: "autoplaySimilar") as? Bool ?? true

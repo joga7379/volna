@@ -83,7 +83,7 @@ final class Assistant: ObservableObject {
         }
         return """
         Ты — музыкальный ассистент в iOS-плеере «АбоМьюзик». Отвечай по-русски, коротко (1–2 предложения), дружелюбно.
-        Каталоги: Audius (независимые артисты, много хип-хопа, электроники, битов), Jamendo (музыка под Creative Commons), интернет-радио (тысячи живых станций по жанрам) и личные файлы пользователя.
+        Каталоги: Audius (независимые артисты, много хип-хопа, электроники, битов), интернет-радио (тысячи живых станций по жанрам) и личные файлы пользователя.
         \(AppSettings.shared.appleMusicEnabled
             ? "Подключён Apple Music (полный каталог, в том числе российский и западный мейнстрим) — для известных артистов ищи в нём (source=apple_music)."
             : "Мейнстримных артистов с крупных лейблов в каталогах обычно нет — если не нашёл, честно скажи и предложи похожее по настроению.")
@@ -108,16 +108,16 @@ final class Assistant: ObservableObject {
 
     private let tools: [Tool] = [
         Tool(name: "search_tracks",
-             description: "Поиск треков в Audius и Jamendo (или живых радиостанций, source=radio) по запросу: название, артист, жанр, настроение (лучше на английском: 'lofi', 'phonk', 'trap beat').",
+             description: "Поиск треков в Apple Music и Audius (или живых радиостанций, source=radio) по запросу: название, артист, жанр, настроение (лучше на английском: 'lofi', 'phonk', 'trap beat').",
              properties: [
                 "query": ["type": "string"],
-                "source": ["type": "string", "enum": ["all", "apple_music", "audius", "jamendo", "radio"]] as [String: Any]
+                "source": ["type": "string", "enum": ["all", "apple_music", "audius", "radio"]] as [String: Any]
              ],
              required: ["query"]),
         Tool(name: "get_trending",
-             description: "Популярные сейчас треки. genre для Audius: Electronic, Hip-Hop/Rap, Lo-Fi, Pop, Rock, Ambient, House, Techno, Trap, R&B/Soul, Alternative и др.",
+             description: "Популярные сейчас треки (source=apple_music — чарт России в Apple Music). genre для Audius: Electronic, Hip-Hop/Rap, Lo-Fi, Pop, Rock, Ambient, House, Techno, Trap, R&B/Soul, Alternative и др.",
              properties: [
-                "source": ["type": "string", "enum": ["audius", "jamendo"]] as [String: Any],
+                "source": ["type": "string", "enum": ["audius", "apple_music"]] as [String: Any],
                 "genre": ["type": "string"]
              ],
              required: ["source"]),
@@ -177,8 +177,8 @@ final class Assistant: ObservableObject {
                 let list = ((try? await Catalog.radio.byTag(q)) ?? []) + ((try? await Catalog.radio.search(q)) ?? [])
                 result = ["tracks": summarize(list)]
             } else {
-                let sources: Set<TrackSource> = src == "audius" ? [.audius] : src == "jamendo" ? [.jamendo]
-                    : src == "apple_music" ? [.appleMusic] : [.appleMusic, .audius, .jamendo]
+                let sources: Set<TrackSource> = src == "audius" ? [.audius]
+                    : src == "apple_music" ? [.appleMusic] : [.appleMusic, .audius]
                 let r = await Catalog.search(q, sources: sources)
                 result = ["tracks": summarize(r.tracks), "errors": r.errors]
             }
@@ -187,8 +187,8 @@ final class Assistant: ObservableObject {
             let genre = input["genre"] as? String
             do {
                 let list: [Track]
-                if (input["source"] as? String) == "jamendo" {
-                    list = try await Catalog.jamendo.popular(tags: genre?.lowercased())
+                if (input["source"] as? String) == "apple_music" {
+                    list = try await Catalog.appleMusic.chart("ru", limit: 50)
                 } else {
                     list = try await Catalog.audius.trending(genre: genre)
                 }

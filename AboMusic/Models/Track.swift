@@ -16,7 +16,7 @@ enum TrackSource: String, Codable, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .audius: return "Audius"
-        case .jamendo: return "Jamendo"
+        case .jamendo: return "Creative Commons"   // старый источник, оставлен для совместимости сохранённых данных
         case .appleMusic: return "Apple Music"
         case .archive: return "Internet Archive"
         case .radio: return "Радио"
@@ -29,7 +29,7 @@ enum TrackSource: String, Codable, CaseIterable, Identifiable {
 
 /// Единая модель трека для всех источников.
 struct Track: Codable, Identifiable, Hashable {
-    /// Уникальный id вида "audius:abc", "jamendo:123", "local:uuid".
+    /// Уникальный id вида "audius:abc", "appleMusic:123", "local:uuid".
     var id: String
     var source: TrackSource
     var sourceID: String
@@ -40,7 +40,7 @@ struct Track: Codable, Identifiable, Hashable {
     var artworkURL: URL?
     /// Адрес потока (для local — nil, файл лежит в папке приложения).
     var streamURL: URL?
-    /// Можно ли сохранить для офлайна (Jamendo: решает артист).
+    /// Можно ли сохранить для офлайна (решает правообладатель/артист).
     var downloadAllowed: Bool
     var genre: String?
     var mood: String?

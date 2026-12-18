@@ -128,98 +128,11 @@ struct AudiusClient {
     }
 }
 
-// MARK: - Jamendo
-
-/// Музыка под Creative Commons: https://developer.jamendo.com/v3.0
-struct JamendoClient {
-    var clientID: String
-    private let base = URL(string: "https://api.jamendo.com/v3.0")!
-
-    private func makeURL(_ path: String, _ query: [String: String]) -> URL {
-        var c = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
-        var items = [
-            URLQueryItem(name: "client_id", value: clientID),
-            URLQueryItem(name: "format", value: "json"),
-            URLQueryItem(name: "audioformat", value: "mp32"),
-            URLQueryItem(name: "imagesize", value: "300"),
-            URLQueryItem(name: "include", value: "musicinfo")
-        ]
-        items += query.map { URLQueryItem(name: $0.key, value: $0.value) }
-        c.queryItems = items
-        return c.url!
-    }
-
-    func search(_ query: String, limit: Int = 30) async throws -> [Track] {
-        try await list(makeURL("tracks/", ["search": query, "limit": "\(limit)", "order": "relevance"]))
-    }
-
-    func popular(tags: String? = nil, limit: Int = 30) async throws -> [Track] {
-        var q = ["limit": "\(limit)", "order": "popularity_week"]
-        if let tags, !tags.isEmpty { q["fuzzytags"] = tags }
-        return try await list(makeURL("tracks/", q))
-    }
-
-    func newReleases(limit: Int = 30) async throws -> [Track] {
-        try await list(makeURL("tracks/", ["limit": "\(limit)", "order": "releasedate_desc", "boost": "popularity_month"]))
-    }
-
-    func similar(to sourceID: String, limit: Int = 20) async throws -> [Track] {
-        try await list(makeURL("tracks/similar/", ["id": sourceID, "limit": "\(limit)"]))
-    }
-
-    static let missingKeyMessage = "Jamendo не подключён: получи бесплатный client_id на devportal.jamendo.com и вставь его в Настройках."
-
-    private func list(_ url: URL) async throws -> [Track] {
-        guard !clientID.isEmpty else { throw APIError.message(Self.missingKeyMessage) }
-        let obj = try await JSON.fetch(url)
-        guard let dict = obj as? [String: Any] else { return [] }
-        if let headers = dict["headers"] as? [String: Any],
-           let status = JSON.string(headers["status"]), status != "success" {
-            let msg = JSON.string(headers["error_message"]) ?? "ошибка Jamendo"
-            if msg.lowercased().contains("suspended") || msg.lowercased().contains("client") {
-                throw APIError.message("Jamendo отклонил client_id. Проверь его в Настройках (devportal.jamendo.com).")
-            }
-            throw APIError.message(msg)
-        }
-        let raw = dict["results"] as? [[String: Any]] ?? []
-        return raw.compactMap(parse)
-    }
-
-    private func parse(_ d: [String: Any]) -> Track? {
-        guard let id = JSON.string(d["id"]),
-              let title = JSON.string(d["name"]),
-              let audio = JSON.url(d["audio"]) else { return nil }
-        let info = d["musicinfo"] as? [String: Any]
-        let tags = info?["tags"] as? [String: Any]
-        let genres = tags?["genres"] as? [String]
-        let moods = tags?["vartags"] as? [String]
-        let speed = JSON.string(info?["speed"])
-        return Track(
-            id: Track.makeID(.jamendo, id),
-            source: .jamendo,
-            sourceID: id,
-            title: title,
-            artist: JSON.string(d["artist_name"]) ?? "Неизвестный артист",
-            album: JSON.string(d["album_name"]),
-            duration: JSON.double(d["duration"]) ?? 0,
-            artworkURL: JSON.url(d["image"]) ?? JSON.url(d["album_image"]),
-            streamURL: audio,
-            downloadAllowed: (d["audiodownload_allowed"] as? Bool) ?? false,
-            genre: genres?.first,
-            mood: moods?.first ?? speed.map { "темп: \($0)" },
-            bpm: nil,
-            localFileName: nil
-        )
-    }
-}
-
 // MARK: - Все источники сразу
 
 @MainActor
 enum Catalog {
     static var audius: AudiusClient { AudiusClient(headers: AppSettings.shared.audiusHeaders) }
-    static var jamendoEnabled: Bool { !AppSettings.shared.effectiveJamendoClientID.isEmpty }
-    static var jamendo: JamendoClient { JamendoClient(clientID: AppSettings.shared.effectiveJamendoClientID) }
     static let radio = RadioClient()
     static let archive = ArchiveClient()
     static let appleMusic = AppleMusicClient()
@@ -227,19 +140,16 @@ enum Catalog {
     static let podcasts = PodcastClient()
     static let books = LibriVoxClient()
 
-    /// Ищет параллельно в Audius и Jamendo, смешивает результаты.
+    /// Ищет параллельно в Apple Music (если подключён) и Audius, смешивает результаты.
     /// Ошибка одного источника не ломает выдачу другого.
-    static func search(_ query: String, sources: Set<TrackSource> = [.appleMusic, .audius, .jamendo]) async -> (tracks: [Track], errors: [String]) {
-        let a = audius, j = jamendo
+    static func search(_ query: String, sources: Set<TrackSource> = [.appleMusic, .audius]) async -> (tracks: [Track], errors: [String]) {
+        let a = audius
         async let aRes: Result<[Track], Error> = sources.contains(.audius)
             ? capture { try await a.search(query) } : .success([])
-        let useJamendo = sources.contains(.jamendo) && jamendoEnabled
-        async let jRes: Result<[Track], Error> = useJamendo
-            ? capture { try await j.search(query) } : .success([])
         let am = appleMusic, useAM = appleMusicEnabled && sources.contains(.appleMusic)
         async let amRes: Result<[Track], Error> = useAM
             ? capture { try await am.search(query, limit: 25) } : .success([])
-        let results = await [("Apple Music", amRes), ("Audius", aRes), ("Jamendo", jRes)]
+        let results = await [("Apple Music", amRes), ("Audius", aRes)]
         var lists: [[Track]] = []
         var errors: [String] = []
         for (name, r) in results {
@@ -251,11 +161,11 @@ enum Catalog {
         return (Library.shared.visible(interleave(lists)), errors)
     }
 
-    /// Похожие треки: для Jamendo — родной /tracks/similar, для Audius — тренды того же жанра.
+    /// Похожие треки: для Audius — тренды того же жанра, для Apple Music — артист и жанр.
     static func similar(to track: Track) async -> [Track] {
         switch track.source {
-        case .jamendo:
-            return (try? await jamendo.similar(to: track.sourceID)) ?? []
+        case .jamendo, .local:
+            return (try? await audius.trending(genre: track.genre, time: "month")) ?? []
         case .audius:
             let list = (try? await audius.trending(genre: track.genre, time: "month")) ?? []
             return list.filter { $0.id != track.id }.shuffled()
@@ -271,16 +181,11 @@ enum Catalog {
             return interleave([byArtist.shuffled(), genreList.shuffled()]).filter { $0.id != track.id }
         case .podcast, .audiobook:
             return []
-        case .local:
-            if let genre = track.genre {
-                return (try? await jamendo.popular(tags: genre.lowercased())) ?? []
-            }
-            return (try? await audius.trending()) ?? []
         }
     }
 
-    /// Перевод жанра Audius в тег Jamendo.
-    static func jamendoTag(for genre: String) -> String {
+    /// Перевод жанра в тег каталогов (Internet Archive и др.).
+    static func genreTag(for genre: String) -> String {
         let g = genre.lowercased()
         if g.contains("hip") || g.contains("rap") || g.contains("trap") { return "hiphop" }
         if g.contains("lo-fi") || g.contains("lofi") { return "lounge" }
@@ -294,23 +199,21 @@ enum Catalog {
         return g.replacingOccurrences(of: " ", with: "")
     }
 
-    /// «Радар новинок»: свежие релизы Jamendo + то, что взлетело на Audius за неделю.
+    /// «Радар новинок»: новинки Apple Music (если подключён) + то, что взлетело на Audius за неделю.
     static func newReleases() async -> [Track] {
-        let a = audius, j = jamendo, am = appleMusic, useJ = jamendoEnabled, useAM = appleMusicEnabled
+        let a = audius, am = appleMusic, useAM = appleMusicEnabled
         async let aa: [Track] = (try? await a.trending(time: "week")) ?? []
-        async let jj: [Track] = useJ ? ((try? await j.newReleases()) ?? []) : []
         async let mm: [Track] = useAM ? await am.newReleases() : []
         // Apple Music первым: там мейнстрим-новинки.
-        return Library.shared.visible(interleave([await mm, await jj, await aa]))
+        return Library.shared.visible(interleave([await mm, await aa]))
     }
 
-    /// Микс по жанру из обоих каталогов.
+    /// Микс по жанру: Audius + нетлейблы Internet Archive.
     static func mix(genre: String) async -> [Track] {
-        let a = audius, j = jamendo, ia = archive, tag = jamendoTag(for: genre), useJ = jamendoEnabled
+        let a = audius, ia = archive, tag = genreTag(for: genre)
         async let aa: [Track] = (try? await a.trending(genre: genre, time: "month")) ?? []
-        async let jj: [Track] = useJ ? ((try? await j.popular(tags: tag)) ?? []) : []
         async let arch: [Track] = archiveSample(ia, tag: tag)
-        return Library.shared.visible(interleave([await aa, await jj, await arch]).shuffled())
+        return Library.shared.visible(interleave([await aa, await arch]).shuffled())
     }
 
     /// Несколько треков из популярных альбомов архива по жанру.
@@ -325,11 +228,10 @@ enum Catalog {
 
     /// Станция по артисту: похожие треки + другие треки этого артиста.
     static func station(seed: Track) async -> [Track] {
-        let a = audius, j = jamendo, name = seed.artist
+        let a = audius, name = seed.artist
         async let similarTracks = similar(to: seed)
         async let byArtistA: [Track] = seed.source == .audius ? ((try? await a.search(name, limit: 15)) ?? []) : []
-        async let byArtistJ: [Track] = seed.source == .jamendo ? ((try? await j.search(name, limit: 15)) ?? []) : []
-        let mine = (await byArtistA + byArtistJ).filter { $0.artist == name }
+        let mine = (await byArtistA).filter { $0.artist == name }
         let mixed = interleave([await similarTracks, mine.shuffled()])
         return Library.shared.visible([seed] + mixed.filter { $0.id != seed.id })
     }

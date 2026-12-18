@@ -14,7 +14,6 @@ struct HomeView: View {
     @State private var filter: Filter = .all
     @State private var genre = "Hip-Hop/Rap"
     @State private var audiusTrending: [Track] = []
-    @State private var jamendoPopular: [Track] = []
     @State private var radioTop: [Track] = []
     @State private var radioWorld: [Track] = []
     @State private var hitsRu: [Track] = []
@@ -128,9 +127,6 @@ struct HomeView: View {
         }
         archiveRow
         if !shows.isEmpty { showsRow(title: "Популярные подкасты", shows: Array(shows.prefix(15))) }
-        if !jamendoPopular.isEmpty {
-            section("Creative Commons: популярное") { TrackCarousel(tracks: jamendoPopular, cardSize: card, contextID: "jamendo:popular") }
-        }
     }
 
     /// Подсказка: бесплатные ключи открывают каталоги полностью.
@@ -286,16 +282,6 @@ struct HomeView: View {
         mixesSection
         trendingSection
         archiveRow
-        if !jamendoPopular.isEmpty {
-            section("Creative Commons: популярное") {
-                VStack(spacing: 4) {
-                    ForEach(Array(jamendoPopular.prefix(15).enumerated()), id: \.element.id) { i, t in
-                        TrackRow(track: t, context: jamendoPopular, index: i, contextID: "jamendo:popular")
-                            .padding(.horizontal, 16)
-                    }
-                }
-            }
-        }
     }
 
     // MARK: Internet Archive
@@ -320,7 +306,7 @@ struct HomeView: View {
     }
 
     private func loadArchive() async {
-        archiveAlbums = (try? await Catalog.archive.albums(genre: Catalog.jamendoTag(for: genre))) ?? archiveAlbums
+        archiveAlbums = (try? await Catalog.archive.albums(genre: Catalog.genreTag(for: genre))) ?? archiveAlbums
     }
 
     // MARK: Радио
@@ -484,10 +470,6 @@ struct HomeView: View {
                 catch { errors.append("Audius: \(error.localizedDescription)") }
             }
             if force || archiveAlbums.isEmpty { await loadArchive() }
-            if Catalog.jamendoEnabled && (force || jamendoPopular.isEmpty) {
-                do { jamendoPopular = try await Catalog.jamendo.popular() }
-                catch { }
-            }
             if filter == .all {
                 if force || radioTop.isEmpty { radioTop = (try? await Catalog.radio.top(countryCode: "RU")) ?? [] }
                 if force || shows.isEmpty { shows = await Catalog.podcasts.top() }
