@@ -212,7 +212,7 @@ struct NowPlayingView: View {
             titleRow(t)
             progress(t)
             transport(t)
-            VolumeSlider().frame(height: 34)
+            VolumeBar()
             bottomRow(t)
         }
     }
@@ -306,7 +306,10 @@ struct NowPlayingView: View {
 
     private func bottomRow(_ t: Track) -> some View {
         HStack {
-            AirPlayButton().frame(width: 44, height: 44)
+            HStack(spacing: 6) {
+                AirPlayButton().frame(width: 44, height: 44)
+                OutputRouteLabel().frame(maxWidth: 160, alignment: .leading)
+            }
             Spacer()
             Button { player.hideCurrent() } label: {
                 Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).frame(width: 44, height: 44)
@@ -346,33 +349,6 @@ struct MiniProgressLine: View {
 }
 
 /// Перемотка и таймеры полноэкранного плеера.
-struct SeekSection: View {
-    @ObservedObject var progress: PlaybackProgress
-    let quality: String?
-    @State private var scrubbing: Double?
-
-    var body: some View {
-        let total = max(progress.duration, 1)
-        let value = scrubbing ?? progress.currentTime
-        VStack(spacing: 6) {
-            ScrubBar(value: value / total, isDragging: scrubbing != nil) { frac in
-                scrubbing = frac * total
-            } onEnd: {
-                if let s = scrubbing { Player.shared.seek(to: s) }
-                scrubbing = nil
-            }
-            HStack {
-                Text(value.mmss)
-                Spacer()
-                if let quality { QualityBadge(text: quality) }
-                Spacer()
-                Text("−" + max(total - value, 0).mmss)
-            }
-            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.55))
-        }
-    }
-}
 
 /// Плашка качества звука, как «Lossless» в Apple Music.
 struct QualityBadge: View {
@@ -395,41 +371,8 @@ struct QualityBadge: View {
 }
 
 /// Тонкая полоса прогресса, утолщается при перетаскивании (как в Apple Music).
-struct ScrubBar: View {
-    let value: Double
-    let isDragging: Bool
-    let onChange: (Double) -> Void
-    let onEnd: () -> Void
-
-    var body: some View {
-        GeometryReader { g in
-            let frac = min(max(value, 0), 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.22))
-                Capsule().fill(.white.opacity(isDragging ? 1 : 0.85))
-                    .frame(width: max(g.size.width * frac, isDragging ? 10 : 6))
-            }
-            .frame(height: isDragging ? 12 : 7)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in onChange(min(max(v.location.x / g.size.width, 0), 1)) }
-                .onEnded { _ in onEnd() })
-            .animation(.spring(response: 0.25), value: isDragging)
-        }
-        .frame(height: 28)
-    }
-}
 
 /// Системный регулятор громкости.
-struct VolumeSlider: UIViewRepresentable {
-    func makeUIView(context: Context) -> MPVolumeView {
-        let v = MPVolumeView(frame: .zero)
-        v.tintColor = .white
-        return v
-    }
-    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
-}
 
 /// Кнопка AirPlay / вывода звука.
 struct AirPlayButton: UIViewRepresentable {
@@ -570,7 +513,7 @@ struct ControlIcon: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button { Haptics.tap(); action() } label: {
             VStack(spacing: 3) {
                 Image(systemName: system)
                     .font(.system(size: size, weight: .bold))
@@ -582,4 +525,196 @@ struct ControlIcon: View {
         }
         .buttonStyle(PressScale())
     }
+}
+
+// MARK: - «Живые» ползунки в стиле Apple Music
+
+/// Тонкая полоса, которая при касании плавно утолщается и растягивается; тянется относительно пальца.
+struct ElasticBar: View {
+    /// 0...1
+    let value: Double
+    var dimmed = false
+    let onBegin: () -> Void
+    let onChange: (Double) -> Void
+    let onEnd: () -> Void
+
+    @State private var active = false
+    @State private var startValue: Double = 0
+    @State private var edge: Int = 0   // -1 / 0 / 1 — упёрлись в край (для «резинки» и отклика)
+
+    var body: some View {
+        GeometryReader { g in
+            let frac = min(max(value, 0), 1)
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(active ? 0.28 : 0.2))
+                Capsule().fill(.white.opacity(active ? 1 : (dimmed ? 0.55 : 0.8)))
+                    .frame(width: g.size.width * frac)
+            }
+            .frame(height: active ? 14 : 7)
+            .clipShape(Capsule())
+            .scaleEffect(x: active ? 1.025 : 1, anchor: edge < 0 ? .trailing : (edge > 0 ? .leading : .center))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        if !active {
+                            active = true
+                            startValue = frac
+                            Haptics.grab()
+                            onBegin()
+                        }
+                        let raw = startValue + Double(v.translation.width / g.size.width)
+                        let clamped = min(max(raw, 0), 1)
+                        let newEdge = raw <= 0 ? -1 : (raw >= 1 ? 1 : 0)
+                        if newEdge != 0 && newEdge != edge { Haptics.edge() }
+                        edge = newEdge
+                        onChange(clamped)
+                    }
+                    .onEnded { _ in
+                        active = false
+                        edge = 0
+                        Haptics.release()
+                        onEnd()
+                    }
+            )
+            .animation(.spring(response: 0.32, dampingFraction: 0.72), value: active)
+            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: edge)
+        }
+        .frame(height: 30)
+    }
+}
+
+/// Перемотка и таймеры полноэкранного плеера.
+struct SeekSection: View {
+    @ObservedObject var progress: PlaybackProgress
+    let quality: String?
+    @State private var scrubbing: Double?
+
+    var body: some View {
+        let total = max(progress.duration, 1)
+        let value = scrubbing ?? progress.currentTime
+        let dragging = scrubbing != nil
+        VStack(spacing: 4) {
+            ElasticBar(value: value / total) {
+                scrubbing = progress.currentTime
+            } onChange: { frac in
+                scrubbing = frac * total
+            } onEnd: {
+                if let s = scrubbing { Player.shared.seek(to: s) }
+                scrubbing = nil
+            }
+            HStack {
+                Text(value.mmss)
+                Spacer()
+                if let quality { QualityBadge(text: quality).opacity(dragging ? 0 : 1) }
+                Spacer()
+                Text("−" + max(total - value, 0).mmss)
+            }
+            .font(.system(size: dragging ? 13 : 12, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white.opacity(dragging ? 0.95 : 0.55))
+            .animation(.easeOut(duration: 0.2), value: dragging)
+        }
+    }
+}
+
+/// Громкость: свой «живой» ползунок поверх системной громкости.
+struct VolumeBar: View {
+    @StateObject private var volume = SystemVolume()
+    @State private var dragging = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .scaleEffect(dragging && volume.level < 0.02 ? 1.25 : 1)
+            ElasticBar(value: Double(volume.level), dimmed: true) {
+                dragging = true
+            } onChange: { v in
+                volume.set(Float(v))
+            } onEnd: {
+                dragging = false
+            }
+            Image(systemName: "speaker.wave.3.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .symbolEffect(.variableColor.iterative, isActive: dragging && volume.level > 0.98)
+                .scaleEffect(dragging && volume.level > 0.98 ? 1.2 : 1)
+        }
+        .foregroundStyle(.white.opacity(dragging ? 0.95 : 0.6))
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: dragging)
+        .background(SystemVolumeHost(volume: volume).frame(width: 1, height: 1).opacity(0.01))
+    }
+}
+
+/// Системная громкость: читаем из AVAudioSession, меняем через скрытый MPVolumeView
+/// (он же прячет стандартный индикатор громкости iOS).
+@MainActor
+final class SystemVolume: ObservableObject {
+    @Published var level: Float = AVAudioSession.sharedInstance().outputVolume
+    weak var slider: UISlider?
+    private var obs: NSKeyValueObservation?
+
+    init() {
+        obs = AVAudioSession.sharedInstance().observe(\.outputVolume, options: [.new]) { [weak self] _, ch in
+            let v = ch.newValue ?? 0
+            Task { @MainActor in self?.level = v }
+        }
+    }
+
+    func set(_ v: Float) {
+        level = v
+        slider?.value = v
+        slider?.sendActions(for: .valueChanged)
+    }
+}
+
+struct SystemVolumeHost: UIViewRepresentable {
+    let volume: SystemVolume
+    func makeUIView(context: Context) -> MPVolumeView {
+        let v = MPVolumeView(frame: CGRect(x: -100, y: -100, width: 1, height: 1))
+        v.alpha = 0.01
+        let slider = v.subviews.compactMap { $0 as? UISlider }.first
+        Task { @MainActor in
+            volume.slider = slider ?? v.subviews.compactMap { $0 as? UISlider }.first
+        }
+        return v
+    }
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {}
+}
+
+/// Устройство вывода звука (AirPods, колонка), как подпись в Apple Music.
+struct OutputRouteLabel: View {
+    @State private var name: String?
+    @State private var icon = "airplayaudio"
+
+    var body: some View {
+        Group {
+            if let name {
+                Label(name, systemImage: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+            }
+        }
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in refresh() }
+    }
+
+    private func refresh() {
+        guard let out = AVAudioSession.sharedInstance().currentRoute.outputs.first else { name = nil; return }
+        switch out.portType {
+        case .builtInSpeaker, .builtInReceiver: name = nil
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: name = out.portName; icon = "headphones"
+        case .airPlay: name = out.portName; icon = "airplayaudio"
+        case .headphones: name = out.portName; icon = "headphones"
+        case .carAudio: name = out.portName; icon = "car.fill"
+        default: name = out.portName; icon = "hifispeaker.fill"
+        }
+    }
+}
+
+enum Haptics {
+    @MainActor static func grab() { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7) }
+    @MainActor static func edge() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.6) }
+    @MainActor static func release() { UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.5) }
+    @MainActor static func tap() { UISelectionFeedbackGenerator().selectionChanged() }
 }

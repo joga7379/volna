@@ -12,6 +12,7 @@ struct CollectionSpec: Hashable {
         case audiobook(AudiobookRef)
         case archive(ArchiveAlbum)
         case amChart(String)
+        case amAlbum(AMAlbum)
     }
 
     let kind: Kind
@@ -32,6 +33,7 @@ struct CollectionSpec: Hashable {
         case .audiobook(let b): return "book:\(b.id)"
         case .archive(let a): return "archive:\(a.id)"
         case .amChart(let cc): return "amchart:\(cc)"
+        case .amAlbum(let a): return "amalbum:\(a.id)"
         }
     }
 
@@ -51,13 +53,14 @@ struct CollectionSpec: Hashable {
         case .audiobook: return "book.fill"
         case .archive: return "opticaldisc.fill"
         case .amChart: return "chart.line.uptrend.xyaxis"
+        case .amAlbum: return "book.fill"
         }
     }
 
     /// Подборки, которые собираются из сети при открытии.
     var isRemote: Bool {
         switch kind {
-        case .newReleases, .discovery, .mix, .radio, .podcast, .audiobook, .archive, .amChart: return true
+        case .newReleases, .discovery, .mix, .radio, .podcast, .audiobook, .archive, .amChart, .amAlbum: return true
         default: return false
         }
     }
@@ -67,6 +70,7 @@ struct CollectionSpec: Hashable {
         case .podcast(let s): return s.artworkURL
         case .audiobook(let b): return b.artworkURL
         case .archive(let a): return a.artworkURL
+        case .amAlbum(let a): return a.artworkURL
         default: return nil
         }
     }
@@ -88,6 +92,7 @@ struct CollectionSpec: Hashable {
         case .audiobook(let b): return b.title
         case .archive(let a): return a.title
         case .amChart(let cc): return cc == "ru" ? "Топ России" : cc == "us" ? "Топ мира" : "Чарт"
+        case .amAlbum(let a): return a.title
         }
     }
 
@@ -107,6 +112,7 @@ struct CollectionSpec: Hashable {
         case .audiobook(let b): return "\(b.author) · LibriVox, общественное достояние"
         case .archive(let a): return "\(a.creator) · Internet Archive"
         case .amChart: return "Самые популярные песни прямо сейчас · Apple Music"
+        case .amAlbum(let a): return "\(a.artist) · Apple Music"
         }
     }
 
@@ -243,6 +249,7 @@ struct CollectionView: View {
             case .audiobook(let book): loaded = try await Catalog.books.chapters(of: book)
             case .archive(let album): loaded = try await Catalog.archive.tracks(of: album)
             case .amChart(let cc): loaded = try await Catalog.appleMusic.chart(cc, limit: 100)
+            case .amAlbum(let a): loaded = try await Catalog.appleMusic.albumTracks(a)
             default: break
             }
         } catch {

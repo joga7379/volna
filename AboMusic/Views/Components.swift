@@ -48,7 +48,7 @@ struct PlayCircle: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button { Haptics.tap(); action() } label: {
             ZStack {
                 if isBuffering {
                     ProgressView().tint(.white)

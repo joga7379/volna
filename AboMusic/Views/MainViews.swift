@@ -22,6 +22,8 @@ struct SearchView: View {
     @State private var chartArt: [String: URL] = [:]
     @State private var topShows: [PodcastShow] = []
     @State private var topBooks: [AudiobookRef] = []
+    @State private var amAlbums: [AMAlbum] = []
+    @State private var amShelf: [AMAlbum] = []
 
     struct Cat: Identifiable { let name: String; let icon: String; let color: Color; var id: String { name } }
 
@@ -109,7 +111,9 @@ struct SearchView: View {
         case .music: musicTiles
         case .radio: radioTiles
         case .podcasts: mediaGrid(shows: topShows, books: [])
-        case .books: mediaGrid(shows: [], books: topBooks)
+        case .books:
+            if !amShelf.isEmpty { amAlbumGrid("Аудиокниги и спектакли · Apple Music", amShelf) }
+            mediaGrid(shows: [], books: topBooks)
         case .mine:
             Text("Ищи по названию или артисту среди всего, что уже есть в твоей медиатеке.")
                 .font(.subheadline).foregroundStyle(Theme.secondary).padding(.horizontal, 16)
@@ -186,6 +190,21 @@ struct SearchView: View {
         }
     }
 
+    private func amAlbumGrid(_ title: String, _ list: [AMAlbum]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.system(size: 24, weight: .heavy)).padding(.horizontal, 16)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: isWide ? 170 : 150), spacing: 14, alignment: .top)], spacing: 18) {
+                ForEach(list) { a in
+                    NavigationLink(value: CollectionSpec(kind: .amAlbum(a))) {
+                        MediaCard(title: a.title, subtitle: a.artist, url: a.artworkURL, icon: "book.fill", size: isWide ? 170 : 150)
+                    }
+                    .buttonStyle(PressScale())
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
     /// Плитка категории: цвет, крупное название, повёрнутая обложка или значок.
     private func tile(_ title: String, _ icon: String, _ color: Color, image: URL?, spec: CollectionSpec) -> some View {
         NavigationLink(value: spec) { TileFace(title: title, icon: icon, color: color, image: image) }
@@ -206,6 +225,7 @@ struct SearchView: View {
             }
         }
         if topShows.isEmpty { topShows = await Catalog.podcasts.top() }
+        if settings.appleMusicEnabled && amShelf.isEmpty { amShelf = await Catalog.appleMusic.audiobookShelf() }
         if topBooks.isEmpty {
             let ru = (try? await Catalog.books.russian()) ?? []
             let latest = (try? await Catalog.books.latest()) ?? []
@@ -227,9 +247,9 @@ struct SearchView: View {
     @ViewBuilder
     private var results: some View {
         ForEach(errors, id: \.self) { ErrorBanner(text: $0).padding(.horizontal, 16) }
-        if searching && tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty {
+        if searching && tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty && amAlbums.isEmpty {
             ProgressView().frame(maxWidth: .infinity).padding(40)
-        } else if !searching && tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty {
+        } else if !searching && tracks.isEmpty && shows.isEmpty && books.isEmpty && albums.isEmpty && amAlbums.isEmpty {
             ContentUnavailableView.search(text: query)
         }
         if !tracks.isEmpty {
@@ -260,6 +280,7 @@ struct SearchView: View {
                 }
             }
         }
+        if !amAlbums.isEmpty { amAlbumGrid("Apple Music", amAlbums) }
         if !shows.isEmpty { mediaGrid(shows: shows, books: []) }
         if !books.isEmpty { mediaGrid(shows: [], books: books) }
     }
@@ -267,10 +288,10 @@ struct SearchView: View {
     private func search() async {
         let q = query.trimmingCharacters(in: .whitespaces)
         errors = []
-        guard !q.isEmpty else { tracks = []; shows = []; books = []; albums = []; return }
+        guard !q.isEmpty else { tracks = []; shows = []; books = []; albums = []; amAlbums = []; return }
         searching = true
         defer { searching = false }
-        tracks = []; shows = []; books = []; albums = []
+        tracks = []; shows = []; books = []; albums = []; amAlbums = []
         do {
             switch scope {
             case .music:
@@ -287,7 +308,11 @@ struct SearchView: View {
             case .podcasts:
                 shows = try await Catalog.podcasts.search(q)
             case .books:
-                books = try await Catalog.books.search(q)
+                if settings.appleMusicEnabled {
+                    amAlbums = (try? await Catalog.appleMusic.searchAlbums("\(q) аудиокнига", limit: 20)) ?? []
+                    if amAlbums.isEmpty { amAlbums = (try? await Catalog.appleMusic.searchAlbums(q, limit: 20)) ?? [] }
+                }
+                books = (try? await Catalog.books.search(q)) ?? []
             case .mine:
                 let lower = q.lowercased()
                 tracks = library.tracks.values.filter {

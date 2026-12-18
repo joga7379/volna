@@ -4,6 +4,15 @@ import StoreKit
 
 // MARK: - Каталог Apple Music (открытый поиск iTunes, без ключей)
 
+/// Альбом Apple Music (в том числе аудиокниги и аудиоспектакли, изданные альбомами).
+struct AMAlbum: Hashable, Identifiable {
+    let id: String
+    let title: String
+    let artist: String
+    let artworkURL: URL?
+    let genre: String?
+}
+
 struct AppleMusicClient {
     var country = "ru"
 
@@ -34,6 +43,56 @@ struct AppleMusicClient {
         let obj = try await JSON.fetch(c.url!)
         let results = (obj as? [String: Any])?["results"] as? [[String: Any]] ?? []
         return results.compactMap(track)
+    }
+
+    /// Поиск альбомов. Для аудиокниг ищем по словам «аудиокнига», «аудиоспектакль» и т.п.
+    func searchAlbums(_ term: String, limit: Int = 30) async throws -> [AMAlbum] {
+        var c = URLComponents(string: "https://itunes.apple.com/search")!
+        c.queryItems = [
+            URLQueryItem(name: "term", value: term),
+            URLQueryItem(name: "media", value: "music"),
+            URLQueryItem(name: "entity", value: "album"),
+            URLQueryItem(name: "country", value: country),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
+        let obj = try await JSON.fetch(c.url!)
+        let results = (obj as? [String: Any])?["results"] as? [[String: Any]] ?? []
+        return results.compactMap { d in
+            guard let id = JSON.string(d["collectionId"]), let title = JSON.string(d["collectionName"]) else { return nil }
+            let art = (JSON.string(d["artworkUrl100"]) ?? "").replacingOccurrences(of: "100x100", with: "600x600")
+            return AMAlbum(id: id, title: title, artist: JSON.string(d["artistName"]) ?? "",
+                           artworkURL: URL(string: art), genre: JSON.string(d["primaryGenreName"]))
+        }
+    }
+
+    /// Треки (главы) альбома по порядку.
+    func albumTracks(_ album: AMAlbum) async throws -> [Track] {
+        var c = URLComponents(string: "https://itunes.apple.com/lookup")!
+        c.queryItems = [
+            URLQueryItem(name: "id", value: album.id),
+            URLQueryItem(name: "entity", value: "song"),
+            URLQueryItem(name: "country", value: country),
+            URLQueryItem(name: "limit", value: "200")
+        ]
+        let obj = try await JSON.fetch(c.url!)
+        let results = (obj as? [String: Any])?["results"] as? [[String: Any]] ?? []
+        let songs = results.filter { (JSON.string($0["wrapperType"]) ?? "") == "track" }
+        let sorted = songs.sorted {
+            let d0 = Int(JSON.double($0["discNumber"]) ?? 1), d1 = Int(JSON.double($1["discNumber"]) ?? 1)
+            if d0 != d1 { return d0 < d1 }
+            return (JSON.double($0["trackNumber"]) ?? 0) < (JSON.double($1["trackNumber"]) ?? 0)
+        }
+        return sorted.compactMap(track)
+    }
+
+    /// Русские аудиокниги и спектакли в каталоге Apple Music.
+    func audiobookShelf() async -> [AMAlbum] {
+        var out: [AMAlbum] = []
+        var seen = Set<String>()
+        for term in ["аудиокнига", "аудиоспектакль", "радиоспектакль", "читает автор"] {
+            for a in (try? await searchAlbums(term, limit: 25)) ?? [] where seen.insert(a.id).inserted { out.append(a) }
+        }
+        return out
     }
 
     private func chartRaw(_ cc: String, limit: Int) async throws -> [[String: Any]] {

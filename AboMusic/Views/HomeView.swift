@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var hitsRu: [Track] = []
     @State private var hitsWest: [Track] = []
     @State private var amRu: [Track] = []
+    @State private var amBooks: [AMAlbum] = []
     @State private var amWorld: [Track] = []
     @State private var shows: [PodcastShow] = []
     @State private var booksRu: [AudiobookRef] = []
@@ -52,7 +53,8 @@ struct HomeView: View {
                 case .music: musicContent
                 case .radio: radioContent
                 case .podcasts: podcastContent
-                case .books: bookContent
+                case .books:
+            if settings.appleMusicEnabled && (force || amBooks.isEmpty) { amBooks = await Catalog.appleMusic.audiobookShelf() } bookContent
                 }
                 ForEach(errors, id: \.self) { ErrorBanner(text: $0).padding(.horizontal) }
                 Spacer(minLength: 24)
@@ -413,10 +415,25 @@ struct HomeView: View {
                 TrackCarousel(tracks: library.inProgress.filter { $0.source == .audiobook }, cardSize: card, contextID: "inprogress")
             }
         }
+        if settings.appleMusicEnabled && !amBooks.isEmpty {
+            section("Аудиокниги и спектакли · Apple Music") {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(amBooks) { a in
+                            NavigationLink(value: CollectionSpec(kind: .amAlbum(a))) {
+                                MediaCard(title: a.title, subtitle: a.artist, url: a.artworkURL, icon: "book.fill", size: card)
+                            }
+                            .buttonStyle(PressScale())
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+            }
+        }
         if !booksRu.isEmpty { bookRow("На русском", booksRu) }
         if !booksNew.isEmpty { bookRow("Новое в LibriVox", booksNew) }
         if booksRu.isEmpty && booksNew.isEmpty { ProgressView().frame(maxWidth: .infinity).padding() }
-        Text("LibriVox — книги в общественном достоянии (классика), начитанные волонтёрами. Найти по автору или названию — во вкладке «Поиск».")
+        Text(settings.appleMusicEnabled ? "Аудиокниги и спектакли Apple Music играют полностью по твоей подписке. Ниже — классика LibriVox." : "Включи Apple Music в настройках — появятся русские аудиокниги и спектакли. Ниже — классика LibriVox.")
             .font(.footnote).foregroundStyle(Theme.secondary).padding(.horizontal, 16)
     }
 
