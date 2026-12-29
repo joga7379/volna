@@ -85,6 +85,26 @@ struct AppleMusicClient {
         return sorted.compactMap(track)
     }
 
+    /// Данные каталога по номерам треков, пачками по 150.
+    func details(ids: [String]) async -> [String: Track] {
+        let groups = stride(from: 0, to: ids.count, by: 150).map { Array(ids[$0..<min($0 + 150, ids.count)]) }
+        var out: [String: Track] = [:]
+        await withTaskGroup(of: [Track].self) { g in
+            for part in groups {
+                g.addTask {
+                    var c = URLComponents(string: "https://itunes.apple.com/lookup")!
+                    c.queryItems = [URLQueryItem(name: "id", value: part.joined(separator: ",")),
+                                    URLQueryItem(name: "country", value: country)]
+                    let obj = try? await JSON.fetch(c.url!)
+                    let results = (obj as? [String: Any])?["results"] as? [[String: Any]] ?? []
+                    return results.compactMap(track)
+                }
+            }
+            for await list in g { for t in list { out[t.sourceID] = t } }
+        }
+        return out
+    }
+
     /// Русские аудиокниги и спектакли в каталоге Apple Music.
     func audiobookShelf() async -> [AMAlbum] {
         var out: [AMAlbum] = []
@@ -345,8 +365,71 @@ enum AMLibraryID {
     }
 }
 
+/// Плейлист из медиатеки Apple Music. id 0 — все песни медиатеки.
+struct AMPlaylist: Hashable, Identifiable {
+    let id: UInt64
+    let name: String
+    let count: Int
+}
+
 /// Личная медиатека Apple Music пользователя.
 enum AMLibrary {
+    static let maxTracks = 1500
+
+    static var allowed: Bool { MPMediaLibrary.authorizationStatus() == .authorized }
+
+    /// Плейлисты пользователя (без папок и пустых).
+    static func playlists() async -> [AMPlaylist] {
+        guard allowed else { return [] }
+        return await Task.detached(priority: .userInitiated) {
+            var out: [AMPlaylist] = []
+            let all = MPMediaQuery.songs().items?.count ?? 0
+            if all > 0 { out.append(AMPlaylist(id: 0, name: "Вся медиатека", count: min(all, maxTracks))) }
+            for c in MPMediaQuery.playlists().collections ?? [] {
+                guard let p = c as? MPMediaPlaylist, p.count > 0 else { continue }
+                if (p.value(forProperty: "isFolder") as? Bool) == true { continue }
+                out.append(AMPlaylist(id: p.persistentID, name: p.name ?? "Плейлист", count: min(p.count, maxTracks)))
+            }
+            return out
+        }.value
+    }
+
+    /// Треки плейлиста; обложки и жанры добираются из каталога.
+    static func tracks(of playlist: AMPlaylist) async -> [Track] {
+        guard allowed else { return [] }
+        let base: [Track] = await Task.detached(priority: .userInitiated) {
+            let items: [MPMediaItem]
+            if playlist.id == 0 {
+                items = (MPMediaQuery.songs().items ?? []).sorted { $0.dateAdded > $1.dateAdded }
+            } else {
+                let q = MPMediaQuery.playlists()
+                q.addFilterPredicate(MPMediaPropertyPredicate(value: NSNumber(value: playlist.id), forProperty: MPMediaPlaylistPropertyPersistentID))
+                items = q.collections?.first?.items ?? []
+            }
+            var seen = Set<String>()
+            return items.prefix(maxTracks).compactMap(track).filter { seen.insert($0.id).inserted }
+        }.value
+        let ids = base.map(\.sourceID).filter { AMLibraryID.persistentID($0) == nil }
+        let info = await Catalog.appleMusic.details(ids: Array(ids.prefix(900)))
+        return base.map { t in
+            guard let d = info[t.sourceID] else { return t }
+            var x = t
+            x.artworkURL = d.artworkURL
+            x.genre = t.genre ?? d.genre
+            return x
+        }
+    }
+
+    private static func track(_ i: MPMediaItem) -> Track? {
+        guard let title = i.title, !title.isEmpty else { return nil }
+        let store = i.playbackStoreID
+        let id = store.isEmpty || store == "0" ? AMLibraryID.make(i.persistentID) : store
+        return Track(id: Track.makeID(.appleMusic, id), source: .appleMusic, sourceID: id, title: title,
+                     artist: i.artist ?? i.albumArtist ?? "", album: i.albumTitle, duration: i.playbackDuration,
+                     artworkURL: nil, streamURL: nil, downloadAllowed: false,
+                     genre: i.genre, mood: nil, bpm: nil, localFileName: nil)
+    }
+
     static func item(persistentID: UInt64) -> MPMediaItem? {
         guard MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
         let q = MPMediaQuery.songs()

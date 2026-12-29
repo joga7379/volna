@@ -378,6 +378,8 @@ struct FlowChips: View {
 
 struct LibraryView: View {
     @EnvironmentObject private var library: Library
+    @EnvironmentObject private var settings: AppSettings
+    @State private var amPlaylists: [AMPlaylist] = []
     @State private var importing = false
     @State private var newPlaylist = false
     @State private var playlistName = ""
@@ -409,6 +411,13 @@ struct LibraryView: View {
             } header: { Text("Плейлисты") }
             .listRowBackground(Theme.card)
 
+            if settings.appleMusicEnabled, !amPlaylists.isEmpty {
+                Section {
+                    ForEach(amPlaylists) { link(.amLibrary($0), $0.count) }
+                } header: { Text("Apple Music") }
+                .listRowBackground(Theme.card)
+            }
+
             Section {
                 Button { importing = true } label: {
                     Label("Добавить свои файлы", systemImage: "square.and.arrow.down").foregroundStyle(Theme.accent)
@@ -421,6 +430,8 @@ struct LibraryView: View {
         .scrollContentBackground(.hidden)
         .background(Color.black)
         .navigationTitle("Медиатека")
+        .task(id: settings.appleMusicEnabled) { await loadAppleMusic() }
+        .refreshable { await loadAppleMusic() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { Task { await library.importFiles(urls) } }
         }
@@ -433,6 +444,12 @@ struct LibraryView: View {
             }
             Button("Отмена", role: .cancel) { playlistName = "" }
         }
+    }
+
+    private func loadAppleMusic() async {
+        guard settings.appleMusicEnabled else { amPlaylists = []; return }
+        if !AMLibrary.allowed { _ = await AppleMusicEngine.authorize() }
+        amPlaylists = await AMLibrary.playlists()
     }
 
     private func link(_ kind: CollectionSpec.Kind, _ count: Int) -> some View {
@@ -610,6 +627,8 @@ struct SettingsView: View {
             Section {
                 Toggle("Похожие после конца очереди", isOn: $settings.autoplaySimilar)
             } header: { Text("Воспроизведение") }
+
+            BackupSection()
 
             Section {
                 SecureField("Audius API key", text: $settings.audiusAPIKey)

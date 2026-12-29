@@ -351,6 +351,61 @@ final class Library: ObservableObject {
         }
     }
 
+    // MARK: Резервная копия
+
+    func makeBackup() -> BackupFile {
+        // Берём только нужные треки: те, на которые кто-то ссылается.
+        let used = Set(favorites + recents + playlists.flatMap(\.trackIDs) + Array(hidden) + Array(positions.keys))
+        let s = AppSettings.shared
+        return BackupFile(tracks: tracks.filter { used.contains($0.key) }, favorites: favorites, recents: recents,
+                          playlists: playlists, hidden: Array(hidden), positions: positions,
+                          settings: .init(appleMusicEnabled: s.appleMusicEnabled, autoplaySimilar: s.autoplaySimilar, speakReplies: s.speakReplies))
+    }
+
+    /// Добавляет данные из копии к текущим, ничего не удаляя.
+    @discardableResult
+    func restore(_ b: BackupFile) -> BackupFile.Summary {
+        var sum = BackupFile.Summary()
+        var lost = Set<String>()
+        for (id, t) in b.tracks where tracks[id] == nil {
+            var x = t
+            if let name = t.localFileName, !FileManager.default.fileExists(atPath: musicDir.appendingPathComponent(name).path) {
+                if t.source == .local { lost.insert(id); continue }
+                x.localFileName = nil
+            }
+            tracks[id] = x
+        }
+        sum.missingFiles = lost.count
+        func fresh(_ ids: [String], _ have: [String]) -> [String] {
+            let h = Set(have)
+            var seen = Set<String>()
+            return ids.filter { !h.contains($0) && tracks[$0] != nil && seen.insert($0).inserted }
+        }
+        let fav = fresh(b.favorites, favorites)
+        favorites += fav
+        sum.favorites = fav.count
+        let rec = Array(fresh(b.recents, recents).prefix(max(0, 200 - recents.count)))
+        recents += rec
+        sum.recents = rec.count
+        for p in b.playlists {
+            if let i = playlists.firstIndex(where: { $0.id == p.id }) {
+                playlists[i].trackIDs += fresh(p.trackIDs, playlists[i].trackIDs)
+            } else {
+                playlists.append(Playlist(id: p.id, name: p.name, trackIDs: fresh(p.trackIDs, [])))
+                sum.playlists += 1
+            }
+        }
+        hidden.formUnion(b.hidden)
+        positions.merge(b.positions) { mine, _ in mine }
+        if let s = b.settings {
+            AppSettings.shared.appleMusicEnabled = AppSettings.shared.appleMusicEnabled || s.appleMusicEnabled
+            AppSettings.shared.autoplaySimilar = s.autoplaySimilar
+            AppSettings.shared.speakReplies = s.speakReplies
+        }
+        save()
+        return sum
+    }
+
     // MARK: Хранение
 
     private func load() {

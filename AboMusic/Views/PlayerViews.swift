@@ -144,6 +144,7 @@ struct NowPlayingView: View {
             }
             .frame(width: w, height: h)
         }
+        .overlay(alignment: .topTrailing) { SleepBadge().padding(.top, 6).padding(.trailing, 16) }
         .background { background }
         .offset(y: max(dragY, 0))
         .gesture(dismissDrag)
@@ -182,19 +183,10 @@ struct NowPlayingView: View {
     private var background: some View {
         ZStack {
             Color.black
-            if let url = player.current?.artworkURL {
-                Color.clear.overlay {
-                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
-                }
-                .blur(radius: 90)
-                .saturation(1.4)
-                .opacity(0.75)
-                .clipped()
-            }
+            LiveBackground(url: player.current?.artworkURL)
             LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.6), value: player.current?.id)
     }
 
     // MARK: Части
@@ -237,7 +229,11 @@ struct NowPlayingView: View {
                     .frame(width: 40, height: 40)
             }
             .accessibilityLabel("Избранное")
-            Menu { TrackMenuItems(track: t) } label: {
+            Menu {
+                TrackMenuItems(track: t)
+                Divider()
+                Menu { SleepMenuItems(live: t.isLive) } label: { Label("Таймер сна", systemImage: "moon.zzz") }
+            } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 22, weight: .bold))
                     .frame(width: 40, height: 40)
@@ -333,6 +329,51 @@ struct NowPlayingView: View {
             .accessibilityLabel("Очередь")
         }
         .foregroundStyle(.white.opacity(0.75))
+    }
+}
+
+// MARK: - Таймер сна
+
+struct SleepMenuItems: View {
+    let live: Bool
+    @ObservedObject private var sleep = SleepTimer.shared
+
+    var body: some View {
+        ForEach([15, 30, 60], id: \.self) { m in
+            Button { set(.minutes(m)) } label: { row(m == 60 ? "1 час" : "\(m) минут", sleep.mode == .minutes(m)) }
+        }
+        if !live { Button { set(.endOfTrack) } label: { row("До конца трека", sleep.mode == .endOfTrack) } }
+        if sleep.mode != nil {
+            Button(role: .destructive) { sleep.cancel() } label: { Label("Выключить таймер", systemImage: "xmark") }
+        }
+    }
+
+    private func set(_ m: SleepTimer.Mode) { Haptics.tap(); sleep.start(m) }
+
+    @ViewBuilder
+    private func row(_ title: String, _ on: Bool) -> some View {
+        if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+    }
+}
+
+/// Плашка с обратным отсчётом; нажатие — поменять или выключить.
+struct SleepBadge: View {
+    @ObservedObject private var sleep = SleepTimer.shared
+
+    var body: some View {
+        if let mode = sleep.mode {
+            Menu { SleepMenuItems(live: false) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "moon.zzz.fill")
+                    Text(mode == .endOfTrack ? "До конца трека" : (sleep.remaining ?? 0).mmss).monospacedDigit()
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Capsule().fill(.black.opacity(0.35)))
+                .foregroundStyle(.white)
+            }
+            .transition(.opacity)
+        }
     }
 }
 

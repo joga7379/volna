@@ -13,6 +13,7 @@ struct CollectionSpec: Hashable {
         case archive(ArchiveAlbum)
         case amChart(String)
         case amAlbum(AMAlbum)
+        case amLibrary(AMPlaylist)
     }
 
     let kind: Kind
@@ -34,6 +35,7 @@ struct CollectionSpec: Hashable {
         case .archive(let a): return "archive:\(a.id)"
         case .amChart(let cc): return "amchart:\(cc)"
         case .amAlbum(let a): return "amalbum:\(a.id)"
+        case .amLibrary(let p): return "amlib:\(p.id)"
         }
     }
 
@@ -54,13 +56,14 @@ struct CollectionSpec: Hashable {
         case .archive: return "opticaldisc.fill"
         case .amChart: return "chart.line.uptrend.xyaxis"
         case .amAlbum: return "book.fill"
+        case .amLibrary(let p): return p.id == 0 ? "square.stack.fill" : "music.note.list"
         }
     }
 
     /// Подборки, которые собираются из сети при открытии.
     var isRemote: Bool {
         switch kind {
-        case .newReleases, .discovery, .mix, .radio, .podcast, .audiobook, .archive, .amChart, .amAlbum: return true
+        case .newReleases, .discovery, .mix, .radio, .podcast, .audiobook, .archive, .amChart, .amAlbum, .amLibrary: return true
         default: return false
         }
     }
@@ -93,6 +96,7 @@ struct CollectionSpec: Hashable {
         case .archive(let a): return a.title
         case .amChart(let cc): return cc == "ru" ? "Топ России" : cc == "us" ? "Топ мира" : "Чарт"
         case .amAlbum(let a): return a.title
+        case .amLibrary(let p): return p.name
         }
     }
 
@@ -113,6 +117,7 @@ struct CollectionSpec: Hashable {
         case .archive(let a): return "\(a.creator) · Internet Archive"
         case .amChart: return "Самые популярные песни прямо сейчас · Apple Music"
         case .amAlbum(let a): return "\(a.artist) · Apple Music"
+        case .amLibrary: return "Из твоей медиатеки Apple Music"
         }
     }
 
@@ -250,6 +255,10 @@ struct CollectionView: View {
             case .archive(let album): loaded = try await Catalog.archive.tracks(of: album)
             case .amChart(let cc): loaded = try await Catalog.appleMusic.chart(cc, limit: 100)
             case .amAlbum(let a): loaded = try await Catalog.appleMusic.albumTracks(a)
+            case .amLibrary(let p):
+                // Большую медиатеку в свою базу не копируем: треки запомнятся, когда их включат или добавят.
+                loaded = await AMLibrary.tracks(of: p)
+                return
             default: break
             }
         } catch {

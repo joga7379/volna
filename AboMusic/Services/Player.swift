@@ -206,6 +206,17 @@ final class Player: ObservableObject {
         quality = s.queue[s.index].quality
     }
 
+    // MARK: Таймер сна
+
+    private var sleepGain: Float = 1
+
+    func setSleepGain(_ g: Float) {
+        guard g != sleepGain else { return }
+        sleepGain = g
+        player.volume = g
+        if usingAM || g >= 1 { SystemFade.shared.set(g) }
+    }
+
     // MARK: Голосовая команда
 
     func beginVoiceHold() {
@@ -371,6 +382,7 @@ final class Player: ObservableObject {
         duration = t.duration
         Library.shared.markPlayed(t)
         scheduleSave()
+        if delta > 0, SleepTimer.shared.consumeTrackEnd() { pause(); return }
         if AppSettings.shared.autoplaySimilar, repeatMode == .off, index == queue.count - 1 {
             extendWithSimilar(seed: t)
         }
@@ -439,6 +451,11 @@ final class Player: ObservableObject {
     }
 
     func next(userInitiated: Bool = true) {
+        if !userInitiated, SleepTimer.shared.consumeTrackEnd() {
+            pause()
+            seek(to: 0)
+            return
+        }
         if !userInitiated, repeatMode == .one {
             if usingAM, let t = current { startAM(t); return }
             seek(to: 0); player.play(); return

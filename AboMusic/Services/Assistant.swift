@@ -140,6 +140,10 @@ final class Assistant: ObservableObject {
              description: "Управление плеером.",
              properties: ["action": ["type": "string", "enum": ["pause", "resume", "next", "previous", "shuffle_on", "shuffle_off", "repeat_one", "repeat_all", "repeat_off", "like", "clear_queue"]] as [String: Any]],
              required: ["action"]),
+        Tool(name: "sleep_timer",
+             description: "Таймер сна: музыка плавно стихнет и остановится. minutes — через сколько минут; end_of_track=true — в конце текущего трека; minutes=0 — выключить таймер.",
+             properties: ["minutes": ["type": "integer"], "end_of_track": ["type": "boolean"]],
+             required: []),
         Tool(name: "create_playlist",
              description: "Сохранить плейлист в медиатеку.",
              properties: [
@@ -251,6 +255,20 @@ final class Assistant: ObservableObject {
             case "like": if let t = player.current, !library.isFavorite(t) { library.toggleFavorite(t) }
             case "clear_queue": player.clearUpNext()
             default: break
+            }
+            result = ["ok": true]
+
+        case "sleep_timer":
+            let minutes = (input["minutes"] as? NSNumber)?.intValue ?? 0
+            if input["end_of_track"] as? Bool == true {
+                SleepTimer.shared.start(.endOfTrack)
+                messages.append(Message(role: .action, text: "🌙 Таймер: до конца трека"))
+            } else if minutes > 0 {
+                SleepTimer.shared.start(.minutes(min(minutes, 600)))
+                messages.append(Message(role: .action, text: "🌙 Таймер: \(minutes) мин"))
+            } else {
+                SleepTimer.shared.cancel()
+                messages.append(Message(role: .action, text: "🌙 Таймер выключен"))
             }
             result = ["ok": true]
 
