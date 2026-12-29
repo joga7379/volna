@@ -102,6 +102,7 @@ struct NowPlayingView: View {
     @EnvironmentObject private var library: Library
     @State private var scrubbing: Double?
     @State private var showQueue = false
+    @State private var showEQ = false
     @State private var dragY: CGFloat = 0
 
     var body: some View {
@@ -149,6 +150,11 @@ struct NowPlayingView: View {
         .offset(y: max(dragY, 0))
         .gesture(dismissDrag)
         .animation(.interactiveSpring(response: 0.35, dampingFraction: 0.85), value: dragY)
+        .sheet(isPresented: $showEQ) {
+            NavigationStack {
+                EqualizerView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Готово") { showEQ = false } } }
+            }
+        }
         .sheet(isPresented: $showQueue) { QueueView().presentationDetents([.medium, .large]) }
     }
 
@@ -233,6 +239,7 @@ struct NowPlayingView: View {
                 TrackMenuItems(track: t)
                 Divider()
                 Menu { SleepMenuItems(live: t.isLive) } label: { Label("Таймер сна", systemImage: "moon.zzz") }
+                Button { showEQ = true } label: { Label("Эквалайзер", systemImage: "slider.vertical.3") }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 22, weight: .bold))

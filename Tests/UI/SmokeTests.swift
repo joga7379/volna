@@ -24,4 +24,17 @@ final class SmokeTests: XCTestCase {
             XCTAssertEqual(app.state, .runningForeground)
         }
     }
+
+    @MainActor
+    func testLibraryStatsAndSettings() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Медиатека"].firstMatch.tap()
+        let stats = app.staticTexts["Статистика"].firstMatch
+        XCTAssertTrue(stats.waitForExistence(timeout: 10))
+        stats.tap()
+        sleep(2)
+        shot("10-stats")
+        XCTAssertEqual(app.state, .runningForeground)
+    }
 }

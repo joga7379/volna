@@ -359,7 +359,9 @@ final class Library: ObservableObject {
         let s = AppSettings.shared
         return BackupFile(tracks: tracks.filter { used.contains($0.key) }, favorites: favorites, recents: recents,
                           playlists: playlists, hidden: Array(hidden), positions: positions,
-                          settings: .init(appleMusicEnabled: s.appleMusicEnabled, autoplaySimilar: s.autoplaySimilar, speakReplies: s.speakReplies))
+                          settings: .init(appleMusicEnabled: s.appleMusicEnabled, autoplaySimilar: s.autoplaySimilar, speakReplies: s.speakReplies,
+                                          crossfade: s.crossfade, eqEnabled: s.eqEnabled, eqGains: s.eqGains),
+                          stats: PlayStats.shared.store)
     }
 
     /// Добавляет данные из копии к текущим, ничего не удаляя.
@@ -401,7 +403,11 @@ final class Library: ObservableObject {
             AppSettings.shared.appleMusicEnabled = AppSettings.shared.appleMusicEnabled || s.appleMusicEnabled
             AppSettings.shared.autoplaySimilar = s.autoplaySimilar
             AppSettings.shared.speakReplies = s.speakReplies
+            if let c = s.crossfade { AppSettings.shared.crossfade = min(max(c, 0), 12) }
+            if let g = s.eqGains, g.count == EQ.frequencies.count { AppSettings.shared.eqGains = g }
+            if let e = s.eqEnabled { AppSettings.shared.eqEnabled = e }
         }
+        if let st = b.stats { PlayStats.shared.merge(st) }
         save()
         return sum
     }

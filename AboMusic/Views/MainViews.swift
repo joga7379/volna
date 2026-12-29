@@ -392,6 +392,16 @@ struct LibraryView: View {
                 link(.offline, library.offlineTracks.count)
                 link(.local, library.localTracks.count)
                 link(.recents, library.recentTracks.count)
+                NavigationLink { StatsView() } label: {
+                    HStack(spacing: 14) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8).fill(Theme.accent.gradient)
+                            Image(systemName: "chart.bar.fill").font(.system(size: 18, weight: .bold)).foregroundStyle(.black.opacity(0.75))
+                        }
+                        .frame(width: 44, height: 44)
+                        Text("Статистика").font(.system(size: 16, weight: .semibold))
+                    }
+                }
             } footer: {
                 Text("На устройстве: \(ByteCountFormatter.string(fromByteCount: library.offlineBytes, countStyle: .file))")
             }
@@ -624,9 +634,7 @@ struct SettingsView: View {
             }
             .onAppear { if settings.appleMusicEnabled { checkAppleMusic() } }
 
-            Section {
-                Toggle("Похожие после конца очереди", isOn: $settings.autoplaySimilar)
-            } header: { Text("Воспроизведение") }
+            SoundSection()
 
             BackupSection()
 

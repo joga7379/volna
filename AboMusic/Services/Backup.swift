@@ -16,11 +16,15 @@ struct BackupFile: Codable {
     var hidden: [String]
     var positions: [String: Double]
     var settings: Prefs?
+    var stats: PlayStats.Store?
 
     struct Prefs: Codable {
         var appleMusicEnabled: Bool
         var autoplaySimilar: Bool
         var speakReplies: Bool
+        var crossfade: Int?
+        var eqEnabled: Bool?
+        var eqGains: [Double]?
     }
 
     struct Summary {
@@ -104,7 +108,7 @@ struct BackupSection: View {
                     }
                 }
         } header: { Text("Резервная копия") } footer: {
-            Text("Избранное, плейлисты и история одним файлом. Сохрани его в iCloud Drive: пригодится, если сертификат отзовут и приложение придётся ставить заново. Восстановление ничего не удаляет, а добавляет к тому, что есть. Ключи и скачанные треки в копию не входят.")
+            Text("Избранное, плейлисты, история и статистика одним файлом. Сохрани его в iCloud Drive: пригодится, если сертификат отзовут и приложение придётся ставить заново. Восстановление ничего не удаляет, а добавляет к тому, что есть. Ключи и скачанные треки в копию не входят.")
         }
         .alert("Резервная копия", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
             Button("OK", role: .cancel) {}

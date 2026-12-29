@@ -52,7 +52,15 @@ final class Player: ObservableObject {
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
     var upNext: [Track] { queue.indices.contains(index + 1) ? Array(queue[(index + 1)...]) : [] }
 
-    private let player = AVPlayer()
+    private var player = AVPlayer()
+    /// Предыдущий трек, который дозвучивает во время плавного перехода.
+    private var tail: AVPlayer?
+    private var fadeTask: Task<Void, Never>?
+    private var fadeIn: Float = 1
+    private var fadeOut: Float = 1
+    /// Обработчики эквалайзера у загруженных треков.
+    private struct EQLink { weak var item: AVPlayerItem?; let kernel: EQKernel }
+    private var eqLinks: [EQLink] = []
     /// Apple Music играет системный плеер; пока он активен, AVPlayer молчит.
     private let am = AppleMusicEngine.shared
     private(set) var usingAM = false
@@ -60,7 +68,7 @@ final class Player: ObservableObject {
     private var heldForVoice = false
     private var wasPlayingBeforeInterruption = false
     private var amTimer: Timer?
-    private var timeObserver: Any?
+    private var timeObserver: (player: AVPlayer, token: Any)?
     private var itemObservers: [NSKeyValueObservation] = []
     private var endObserver: NSObjectProtocol?
     private var artworkTask: Task<Void, Never>?
@@ -77,28 +85,7 @@ final class Player: ObservableObject {
             self.error = msg
             self.isBuffering = false
         }
-        player.automaticallyWaitsToMinimizeStalling = true
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated {
-                guard let self, !self.usingAM, self.player.currentItem != nil else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d }
-                if abs(self.currentTime - self.lastSavedAt) > 10 {
-                    self.lastSavedAt = self.currentTime
-                    self.persistPosition()
-                    self.scheduleSave()
-                }
-            }
-        }
-        itemObservers.append(player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
-            let status = p.timeControlStatus
-            Task { @MainActor in
-                guard let self, !self.usingAM else { return }
-                self.isPlaying = status == .playing
-                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
-                self.updateNowPlaying()
-            }
-        })
+        attachObservers()
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let typeRaw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             let optRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
@@ -118,7 +105,7 @@ final class Player: ObservableObject {
         }
         for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.persistPosition(); self?.saveState() }
+                MainActor.assumeIsolated { self?.persistPosition(); self?.saveState(); PlayStats.shared.save() }
             }
         }
         NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -190,6 +177,7 @@ final class Player: ObservableObject {
         restoring = true
         defer { restoring = false }
         stopAMIfNeeded()
+        endCrossfade()
         player.replaceCurrentItem(with: nil)
         loadedTrack = nil
         queue = s.queue
@@ -206,6 +194,129 @@ final class Player: ObservableObject {
         quality = s.queue[s.index].quality
     }
 
+    // MARK: Наблюдение за AVPlayer
+
+    /// Вешаем наблюдателей на текущий AVPlayer (при плавном переходе он меняется).
+    private func attachObservers() {
+        if let old = timeObserver { old.player.removeTimeObserver(old.token) }
+        let p = player
+        p.automaticallyWaitsToMinimizeStalling = true
+        let token = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self, !self.usingAM, self.player.currentItem != nil else { return }
+                self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                if let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 { self.duration = d }
+                if self.isPlaying, let t = self.current { PlayStats.shared.tick(t) }
+                if abs(self.currentTime - self.lastSavedAt) > 10 {
+                    self.lastSavedAt = self.currentTime
+                    self.persistPosition()
+                    self.scheduleSave()
+                }
+                self.crossfadeIfNeeded()
+            }
+        }
+        timeObserver = (p, token)
+        itemObservers = [p.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
+            let status = p.timeControlStatus
+            Task { @MainActor in
+                guard let self, !self.usingAM, p === self.player else { return }
+                self.isPlaying = status == .playing
+                self.isBuffering = status == .waitingToPlayAtSpecifiedRate
+                self.updateNowPlaying()
+            }
+        }]
+    }
+
+    // MARK: Плавный переход
+
+    /// Можно ли свести два трека. Треки одного альбома не сводим: там часто нет пауз по замыслу.
+    nonisolated static func canCrossfade(from a: Track, to b: Track, duration: Double, seconds: Double) -> Bool {
+        guard seconds > 0, duration > seconds * 3 else { return false }
+        for t in [a, b] where t.source == .appleMusic || t.isLive || t.isSpoken { return false }
+        if let x = a.album, !x.isEmpty, x == b.album { return false }
+        return true
+    }
+
+    private func crossfadeIfNeeded() {
+        let seconds = Double(AppSettings.shared.crossfade)
+        guard seconds > 0, tail == nil, isPlaying, repeatMode != .one, SleepTimer.shared.mode != .endOfTrack, let now = current else { return }
+        let left = duration - currentTime
+        guard left <= seconds, left > 1 else { return }
+        let to = index + 1 < queue.count ? index + 1 : (repeatMode == .all ? 0 : -1)
+        guard queue.indices.contains(to), to != index,
+              Self.canCrossfade(from: now, to: queue[to], duration: duration, seconds: seconds) else { return }
+
+        persistPosition()
+        let old = player
+        tail = old
+        fadeIn = 0
+        fadeOut = 1
+        player = AVPlayer()
+        player.volume = 0
+        attachObservers()
+        index = to
+        loadCurrent(autoplay: true, crossfading: true)
+        fadeTask = Task { [weak self] in
+            let begin = Date()
+            var heard: Date?
+            while let self, !Task.isCancelled {
+                let now = Date()
+                if heard == nil, self.player.timeControlStatus == .playing { heard = now }
+                let out = min(now.timeIntervalSince(begin) / left, 1)
+                let up = heard.map { min(now.timeIntervalSince($0) / max(seconds * 0.7, 1), 1) } ?? 0
+                // Равная мощность: громкость в середине не проваливается.
+                self.fadeOut = Float(cos(out * .pi / 2))
+                self.fadeIn = Float(sin(up * .pi / 2))
+                self.applyVolume()
+                if out >= 1, self.tail != nil { self.dropTail() }
+                if out >= 1, up >= 1 { break }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    private func dropTail() {
+        tail?.pause()
+        tail?.replaceCurrentItem(with: nil)
+        tail = nil
+    }
+
+    private func endCrossfade() {
+        fadeTask?.cancel()
+        fadeTask = nil
+        dropTail()
+        fadeIn = 1
+        applyVolume()
+    }
+
+    private func applyVolume() {
+        player.volume = sleepGain * fadeIn
+        tail?.volume = sleepGain * fadeOut
+    }
+
+    // MARK: Эквалайзер
+
+    func equalizerChanged() {
+        let s = AppSettings.shared
+        let gains = s.eqEnabled ? s.eqGains : [Double](repeating: 0, count: EQ.frequencies.count)
+        for l in eqLinks { l.kernel.set(gains) }
+        if let item = player.currentItem, item.status == .readyToPlay { attachEqualizer(item) }
+    }
+
+    /// Обработку подключаем, только когда эквалайзер включён: без него звук идёт прежним путём.
+    private func attachEqualizer(_ item: AVPlayerItem) {
+        let s = AppSettings.shared
+        guard s.eqEnabled, !EQ.isFlat(s.eqGains), !eqLinks.contains(where: { $0.item === item }) else { return }
+        let kernel = EQKernel()
+        kernel.set(s.eqGains)
+        eqLinks.removeAll { $0.item == nil }
+        eqLinks.append(EQLink(item: item, kernel: kernel))
+        Task {
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
+            item.audioMix = EQTap.mix(for: track, kernel: kernel)
+        }
+    }
+
     // MARK: Таймер сна
 
     private var sleepGain: Float = 1
@@ -213,7 +324,7 @@ final class Player: ObservableObject {
     func setSleepGain(_ g: Float) {
         guard g != sleepGain else { return }
         sleepGain = g
-        player.volume = g
+        applyVolume()
         if usingAM || g >= 1 { SystemFade.shared.set(g) }
     }
 
@@ -268,6 +379,7 @@ final class Player: ObservableObject {
         queue.remove(at: index)
         if queue.isEmpty {
             stopAMIfNeeded()
+            endCrossfade()
             player.replaceCurrentItem(with: nil)
             index = 0
             isPlaying = false
@@ -349,6 +461,7 @@ final class Player: ObservableObject {
         heldForVoice = false
         defer { scheduleSave() }
         if usingAM { am.pause(); return }
+        endCrossfade()
         player.pause()
         persistPosition()
     }
@@ -363,6 +476,7 @@ final class Player: ObservableObject {
         if am.duration > 0 { duration = am.duration }
         // Пока трек готовится, приложение тоже нельзя усыплять.
         if isPlaying || isBuffering { KeepAlive.shared.start() } else { KeepAlive.shared.stop() }
+        if isPlaying, let t = current { PlayStats.shared.tick(t) }
         if abs(currentTime - lastSavedAt) > 10 { lastSavedAt = currentTime; scheduleSave() }
     }
 
@@ -530,8 +644,9 @@ final class Player: ObservableObject {
 
     // MARK: Загрузка трека
 
-    private func loadCurrent(autoplay: Bool, startAt: Double? = nil) {
+    private func loadCurrent(autoplay: Bool, startAt: Double? = nil, crossfading: Bool = false) {
         guard let raw = current else { return }
+        if !crossfading { endCrossfade() }
         let track = Library.shared.resolved(raw)
         heldForVoice = false
         restoredTime = nil
@@ -607,8 +722,11 @@ final class Player: ObservableObject {
                     self.pendingSeek = nil
                     self.seek(to: s)
                 }
-                if ready { self.probeQuality(of: it) }
-                guard failed else { return }
+                if ready, it === self.player.currentItem {
+                    self.probeQuality(of: it)
+                    self.attachEqualizer(it)
+                }
+                guard failed, it === self.player.currentItem else { return }
                 self.error = "Не удалось воспроизвести: \(msg ?? "ошибка потока")"
                 // Пропускаем битый трек, чтобы музыка не останавливалась.
                 if self.index + 1 < self.queue.count { self.next() }

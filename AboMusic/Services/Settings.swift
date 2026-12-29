@@ -95,6 +95,16 @@ final class AppSettings: ObservableObject {
     @Published var appleMusicEnabled: Bool {
         didSet { UserDefaults.standard.set(appleMusicEnabled, forKey: "appleMusicEnabled") }
     }
+    /// Плавный переход между треками, секунды (0 — выключен).
+    @Published var crossfade: Int {
+        didSet { UserDefaults.standard.set(crossfade, forKey: "crossfade") }
+    }
+    @Published var eqEnabled: Bool {
+        didSet { UserDefaults.standard.set(eqEnabled, forKey: "eqEnabled"); Player.shared.equalizerChanged() }
+    }
+    @Published var eqGains: [Double] {
+        didSet { UserDefaults.standard.set(eqGains, forKey: "eqGains"); Player.shared.equalizerChanged() }
+    }
     @Published var speakReplies: Bool {
         didSet { UserDefaults.standard.set(speakReplies, forKey: "speakReplies") }
     }
@@ -133,5 +143,9 @@ final class AppSettings: ObservableObject {
         autoplaySimilar = d.object(forKey: "autoplaySimilar") as? Bool ?? true
         speakReplies = d.object(forKey: "speakReplies") as? Bool ?? false
         appleMusicEnabled = d.object(forKey: "appleMusicEnabled") as? Bool ?? false
+        crossfade = min(max(d.integer(forKey: "crossfade"), 0), 12)
+        eqEnabled = d.bool(forKey: "eqEnabled")
+        let g = d.array(forKey: "eqGains") as? [Double] ?? []
+        eqGains = g.count == EQ.frequencies.count ? g : [Double](repeating: 0, count: EQ.frequencies.count)
     }
 }

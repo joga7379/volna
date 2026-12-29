@@ -236,6 +236,20 @@ enum Catalog {
         return Library.shared.visible([seed] + mixed.filter { $0.id != seed.id })
     }
 
+    /// «Мой микс» для Siri: избранное и недавнее вперемешку с новым. Без интернета — то, что есть на iPhone.
+    static func myMix() async -> [Track] {
+        let lib = Library.shared
+        let music = { (l: [Track]) in l.filter { !$0.isSpoken && !$0.isLive } }
+        let known = Array(Set(music(lib.favoriteTracks) + music(Array(lib.recentTracks.prefix(60))))).shuffled()
+        let fresh = await discovery().shuffled()
+        let list = lib.visible(interleave([Array(known.prefix(25)), Array(fresh.prefix(25))]))
+        if fresh.isEmpty {
+            let offline = music(lib.offlineTracks)
+            if !offline.isEmpty { return lib.visible(offline.shuffled()) }
+        }
+        return list
+    }
+
     /// «Открытия недели»: свежее по любимым жанрам, без уже знакомых треков.
     static func discovery() async -> [Track] {
         let lib = Library.shared
