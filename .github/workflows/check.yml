@@ -17,6 +17,8 @@ jobs:
       matrix:
         os: [xcode-27, macos-26, macos-26-intel]
     timeout-minutes: 60
+    permissions:
+      contents: write
     env:
       BUNDLE_ID: com.joga7379.abomusic
       TEAM_ID: ""
@@ -45,6 +47,9 @@ jobs:
           xcrun xcresulttool export attachments --path build/r.xcresult --output-path shots || true
           grep -E "error:|failed|passed|Executed" build.log | tail -80 > shots/summary.txt || true
           for f in shots/*.png; do sips -Z 1200 "$f" >/dev/null || true; done
-      - uses: actions/upload-artifact@v4
+      - name: Выложить снимки во временную ветку
         if: always()
-        with: { name: "shots-${{ matrix.os }}", path: shots, retention-days: 7 }
+        run: |
+          cd shots && git init -q -b "ci-shots-${{ matrix.os }}" && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Снимки проверки"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD

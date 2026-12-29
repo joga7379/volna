@@ -100,10 +100,15 @@ final class PlayStats: ObservableObject {
         let music = list.filter { $0.kind == .music }
 
         func rank(_ groups: [String: [Entry]], _ row: (String, [Entry], Double) -> Row) -> [Row] {
-            Array(groups.map { k, v in row(k, v, v.reduce(0) { $0 + $1.seconds }) }
-                .filter { $0.seconds >= 30 }
-                .sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.name < $1.name }
-                .prefix(limit))
+            var rows: [Row] = []
+            for (k, v) in groups {
+                let sum: Double = v.reduce(0) { $0 + $1.seconds }
+                if sum >= 30 { rows.append(row(k, v, sum)) }
+            }
+            rows.sort { (x: Row, y: Row) -> Bool in
+                x.seconds != y.seconds ? x.seconds > y.seconds : x.name < y.name
+            }
+            return Array(rows.prefix(limit))
         }
         func art(_ v: [Entry]) -> URL? { v.filter { $0.artworkURL != nil }.max { $0.seconds < $1.seconds }?.artworkURL }
 
