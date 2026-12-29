@@ -16,7 +16,8 @@ targets:
     platform: iOS
     sources:
       - path: AboMusic
-    scheme: {}
+    scheme:
+      testTargets: [AboMusicTests, AboMusicUITests]
     info:
       path: AboMusic/Info.plist
       properties:
@@ -44,3 +45,22 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+
+  AboMusicTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Unit]
+    dependencies: [{target: AboMusic}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_ID}.tests
+  AboMusicUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    dependencies: [{target: AboMusic}]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ${BUNDLE_ID}.uitests

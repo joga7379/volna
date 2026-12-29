@@ -15,8 +15,12 @@ final class Voice: NSObject, ObservableObject {
     private let engine = AVAudioEngine()
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-    private let synth = AVSpeechSynthesizer()
-    private var resumeMusicAfter = false
+    /// Озвучка идёт отдельной системной сессией: музыка приглушается, а не встаёт на паузу.
+    private let synth: AVSpeechSynthesizer = {
+        let s = AVSpeechSynthesizer()
+        s.usesApplicationAudioSession = false
+        return s
+    }()
     private var onFinish: ((String) -> Void)?
 
     func requestPermissions() async -> Bool {
@@ -42,18 +46,16 @@ final class Voice: NSObject, ObservableObject {
         transcript = ""
         error = nil
 
-        // Приглушаем музыку на время команды.
-        resumeMusicAfter = Player.shared.isPlaying
-        Player.shared.pause()
+        // Музыка молчит только пока говорит пользователь.
+        Player.shared.beginVoiceHold()
         synth.stopSpeaking(at: .immediate)
 
-        let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            try AudioSessionMode.useMicrophone()
         } catch {
             self.error = "Не удалось включить микрофон"
-            restoreSession()
+            self.onFinish = nil
+            Player.shared.endVoiceHold()
             return
         }
 
@@ -71,7 +73,10 @@ final class Voice: NSObject, ObservableObject {
         engine.prepare()
         do { try engine.start() } catch {
             self.error = "Микрофон занят"
-            stop(send: false)
+            input.removeTap(onBus: 0)
+            request = nil
+            self.onFinish = nil
+            Player.shared.endVoiceHold()
             return
         }
         isListening = true
@@ -97,22 +102,12 @@ final class Voice: NSObject, ObservableObject {
         task = nil
         request = nil
         isListening = false
-        restoreSession()
+        // Сразу возвращаем музыку: ассистент, если нужно, сам её сменит или остановит.
+        Player.shared.endVoiceHold()
         let text = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         let callback = onFinish
         onFinish = nil
-        if send, !text.isEmpty {
-            callback?(text)
-        } else if resumeMusicAfter {
-            Player.shared.resume()
-        }
-        resumeMusicAfter = false
-    }
-
-    private func restoreSession() {
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, policy: .longFormAudio)
-        try? s.setActive(true)
+        if send, !text.isEmpty { callback?(text) }
     }
 
     func speak(_ text: String) {

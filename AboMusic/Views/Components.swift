@@ -192,7 +192,7 @@ struct TrackRow: View {
                 if selected != nil {
                     EmptyView()
                 } else if let p = library.downloads[track.id] {
-                    ProgressView(value: p).progressViewStyle(.circular).controlSize(.small)
+                    DownloadRing(progress: p)
                 } else if !track.isLive && track.duration > 0 {
                     Text(track.duration.mmss).font(.system(size: 13).monospacedDigit()).foregroundStyle(.white.opacity(0.4))
                 }
@@ -210,6 +210,27 @@ struct TrackRow: View {
         }
         .buttonStyle(.plain)
         .contextMenu { TrackMenuItems(track: track) }
+    }
+}
+
+/// Кольцо загрузки: заполняется по мере скачивания; пока размер неизвестен — крутится.
+struct DownloadRing: View {
+    let progress: Double
+    var body: some View {
+        if progress <= 0 {
+            ProgressView().controlSize(.small).frame(width: 24, height: 24)
+        } else {
+            ZStack {
+                Circle().stroke(.white.opacity(0.18), lineWidth: 3)
+                Circle().trim(from: 0, to: min(progress, 1))
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 20, height: 20)
+            .padding(2)
+            .animation(.linear(duration: 0.2), value: progress)
+            .accessibilityLabel("Загрузка \(Int(progress * 100)) процентов")
+        }
     }
 }
 
@@ -256,6 +277,8 @@ struct TrackMenuItems: View {
             Button(role: .destructive) { library.removeDownload(track) } label: {
                 Label(track.source == .local ? "Удалить файл" : "Удалить загрузку", systemImage: "trash")
             }
+        } else if library.downloads[track.id] != nil {
+            Button(role: .destructive) { library.cancelDownload(track) } label: { Label("Отменить загрузку", systemImage: "xmark.circle") }
         } else if track.downloadAllowed {
             Button { library.download(track) } label: { Label("Скачать", systemImage: "arrow.down.circle") }
         }

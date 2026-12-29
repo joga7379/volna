@@ -130,18 +130,28 @@ struct AppleMusicClient {
 
 /// Полные треки Apple Music играет системный плеер (applicationQueuePlayer):
 /// нужен только доступ к медиатеке и подписка, ключи и MusicKit-настройки сертификата не требуются.
+/// Системе отдаём сразу всю идущую подряд цепочку треков Apple Music — тогда они
+/// переключаются и при заблокированном экране, когда приложение спит.
 @MainActor
 final class AppleMusicEngine {
     static let shared = AppleMusicEngine()
 
     private let mp = MPMusicPlayerController.applicationQueuePlayer
     private var started = false
-    private var currentID: String?
+    private var prepared = false
+    private var token = 0
+    private var lastIndex = 0
+    private var lastTime: TimeInterval = 0
+    private var lastDuration: TimeInterval = 0
+    /// sourceID треков, отданных системному плееру.
+    private(set) var run: [String] = []
     private(set) var active = false
 
     var onEnded: (@MainActor () -> Void)?
     var onChange: (@MainActor () -> Void)?
     var onError: (@MainActor (String) -> Void)?
+    /// Система сама перешла на другой трек цепочки: (sourceID, сдвиг).
+    var onAdvance: (@MainActor (String, Int) -> Void)?
 
     private init() {
         mp.beginGeneratingPlaybackNotifications()
@@ -154,7 +164,7 @@ final class AppleMusicEngine {
         }
     }
 
-    var isPlaying: Bool { active && mp.playbackState == .playing }
+    var isPlaying: Bool { active && prepared && mp.playbackState == .playing }
     var time: TimeInterval {
         let t = mp.currentPlaybackTime
         return t.isFinite && t >= 0 ? t : 0
@@ -178,23 +188,46 @@ final class AppleMusicEngine {
         return nil
     }
 
-    func play(storeID: String) {
+    func play(_ ids: [String], startAt: TimeInterval = 0, repeatOne: Bool = false) {
+        guard let first = ids.first else { return }
         active = true
         started = false
-        currentID = storeID
-        mp.setQueue(with: [storeID])
+        prepared = false
+        token += 1
+        let mine = token
+        run = ids
+        lastIndex = 0
+        lastTime = 0
+        lastDuration = 0
+        if let pid = AMLibraryID.persistentID(first) {
+            // Трек есть только в личной медиатеке (загружен с компьютера): каталожного номера у него нет.
+            guard let item = AMLibrary.item(persistentID: pid) else {
+                onError?("Apple Music: трек не найден в медиатеке")
+                return
+            }
+            run = [first]
+            mp.setQueue(with: MPMediaItemCollection(items: [item]))
+        } else {
+            mp.setQueue(with: ids)
+        }
+        mp.shuffleMode = .off
+        mp.repeatMode = repeatOne ? .one : .none
         mp.prepareToPlay { [weak self] error in
             let msg = error?.localizedDescription
             Task { @MainActor in
-                guard let self, self.currentID == storeID else { return }
+                guard let self, self.active, self.token == mine else { return }
                 if let msg {
                     self.onError?("Apple Music: \(msg)")
                 } else {
+                    self.prepared = true
+                    if startAt > 1 { self.mp.currentPlaybackTime = startAt }
                     self.mp.play()
                 }
             }
         }
     }
+
+    func setRepeatOne(_ on: Bool) { if active { mp.repeatMode = on ? .one : .none } }
 
     func pause() { if active { mp.pause() } }
     func resume() { if active { mp.play() } }
@@ -202,32 +235,122 @@ final class AppleMusicEngine {
     func seek(to t: TimeInterval) {
         guard active else { return }
         mp.currentPlaybackTime = t
+        lastTime = t
     }
 
     func stop() {
         guard active else { return }
         active = false
-        currentID = nil
+        prepared = false
+        started = false
+        token += 1
+        run = []
         mp.stop()
     }
 
-    /// Проверка окончания трека (вызывается и по уведомлениям, и по таймеру плеера).
+    /// Проверка перехода и окончания (вызывается и по уведомлениям, и по таймеру плеера).
     func checkEnded() {
-        guard active, started else { return }
-        let d = duration
-        let ended = mp.playbackState == .stopped
-            || mp.nowPlayingItem == nil
-            || (mp.playbackState == .paused && d > 0 && time >= d - 1.0)
-        if ended {
+        guard active, prepared, started else { return }
+        let idx = AMQueueLogic.position(storeID: mp.nowPlayingItem?.playbackStoreID, reported: mp.indexOfNowPlayingItem,
+                                        run: run, lastIndex: lastIndex)
+        let t = time, d = duration
+        let snap = AMQueueLogic.Snapshot(
+            stopped: mp.playbackState == .stopped, paused: mp.playbackState == .paused,
+            hasItem: mp.nowPlayingItem != nil, index: idx, time: t, duration: d)
+        switch AMQueueLogic.step(snap, lastIndex: lastIndex, lastTime: lastTime, lastDuration: lastDuration, runCount: run.count) {
+        case .ended:
             started = false
             onEnded?()
+        case .moved(let to):
+            let delta = to - lastIndex
+            lastIndex = to
+            lastTime = t
+            lastDuration = d
+            if run.indices.contains(to) { onAdvance?(run[to], delta) }
+        case .none:
+            lastTime = t
+            if d > 0 { lastDuration = d }
         }
     }
 
     private func stateChanged() {
-        guard active else { return }
+        guard active, prepared else { return }
         if mp.playbackState == .playing { started = true }
-        onChange?()
         checkEnded()
+        guard active else { return }
+        onChange?()
+    }
+}
+
+/// Чистая логика переходов — отдельно, чтобы её можно было проверить тестами.
+enum AMQueueLogic {
+    struct Snapshot {
+        var stopped: Bool
+        var paused: Bool
+        var hasItem: Bool
+        var index: Int?
+        var time: TimeInterval
+        var duration: TimeInterval
+    }
+
+    /// Где система находится в цепочке. Номеру трека верим больше, чем позиции:
+    /// недоступные в стране треки система выбрасывает, и позиции съезжают.
+    static func position(storeID: String?, reported: Int, run: [String], lastIndex: Int) -> Int? {
+        if let id = storeID, !id.isEmpty, id != "0" {
+            if run.indices.contains(lastIndex), run[lastIndex] == id { return lastIndex }
+            if let i = run.indices.first(where: { $0 > lastIndex && run[$0] == id }) { return i }
+            if let i = run.indices.last(where: { $0 < lastIndex && run[$0] == id }) { return i }
+        }
+        return run.indices.contains(reported) ? reported : nil
+    }
+
+    enum Step: Equatable { case none, ended, moved(Int) }
+
+    static func step(_ s: Snapshot, lastIndex: Int, lastTime: TimeInterval, lastDuration: TimeInterval, runCount: Int) -> Step {
+        if s.stopped || !s.hasItem { return .ended }
+        let isLast = lastIndex >= runCount - 1
+        let wasNearEnd = lastDuration > 0 && lastTime >= lastDuration - 3
+        // Цепочка доиграла: система встаёт на паузу и отматывает в начало.
+        if s.paused, isLast {
+            if (s.index ?? lastIndex) == lastIndex, s.duration > 0, s.time >= s.duration - 1 { return .ended }
+            if wasNearEnd, s.time < 1 { return .ended }
+        }
+        if let i = s.index, i != lastIndex, i >= 0, i < runCount { return .moved(i) }
+        return .none
+    }
+
+    /// Подряд идущие треки Apple Music, начиная с текущего.
+    static func run(queue: [Track], from index: Int, limit: Int = 100) -> [String] {
+        guard queue.indices.contains(index), queue[index].source == .appleMusic else { return [] }
+        if AMLibraryID.persistentID(queue[index].sourceID) != nil { return [queue[index].sourceID] }
+        return queue[index...].prefix(limit)
+            .prefix { $0.source == .appleMusic && AMLibraryID.persistentID($0.sourceID) == nil }
+            .map(\.sourceID)
+    }
+
+    /// Куда встать в нашей очереди после перехода системы. nil — очередь успели поменять, нужен перезапуск.
+    static func target(queue: [Track], index: Int, movedTo id: String, delta: Int) -> Int? {
+        let i = index + delta
+        guard queue.indices.contains(i), queue[i].source == .appleMusic, queue[i].sourceID == id else { return nil }
+        return i
+    }
+}
+
+/// Идентификаторы треков, которых нет в каталоге: «lib-<persistentID>».
+enum AMLibraryID {
+    static func make(_ pid: UInt64) -> String { "lib-\(pid)" }
+    static func persistentID(_ sourceID: String) -> UInt64? {
+        guard sourceID.hasPrefix("lib-") else { return nil }
+        return UInt64(sourceID.dropFirst(4))
+    }
+}
+
+/// Личная медиатека Apple Music пользователя.
+enum AMLibrary {
+    static func item(persistentID: UInt64) -> MPMediaItem? {
+        guard MPMediaLibrary.authorizationStatus() == .authorized else { return nil }
+        let q = MPMediaQuery.songs()
+        q.addFilterPredicate(MPMediaPropertyPredicate(value: NSNumber(value: persistentID), forProperty: MPMediaItemPropertyPersistentID))
+        return q.items?.first
     }
 }

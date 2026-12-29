@@ -235,12 +235,18 @@ final class Library: ObservableObject {
                 if t.source == .audius {
                     for (k, v) in AppSettings.shared.audiusHeaders { req.setValue(v, forHTTPHeaderField: k) }
                 }
-                let (tmp, resp) = try await URLSession.shared.download(for: req)
+                let id = t.id
+                let (tmp, resp) = try await Downloader.shared.download(req, key: id) { p in
+                    Task { @MainActor in
+                        if Library.shared.downloads[id] != nil { Library.shared.downloads[id] = p }
+                    }
+                }
                 if let http = resp as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    try? FileManager.default.removeItem(at: tmp)
                     throw APIError.badResponse(http.statusCode)
                 }
                 let ext = Self.fileExtension(for: resp)
-                let name = "\(t.source.rawValue)-\(t.sourceID).\(ext)"
+                let name = Downloader.fileName(source: t.source.rawValue, id: t.sourceID, ext: ext)
                 let dest = musicDir.appendingPathComponent(name)
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)
@@ -251,10 +257,13 @@ final class Library: ObservableObject {
                 save()
             } catch {
                 downloads[t.id] = nil
+                if (error as? URLError)?.code == .cancelled { return }
                 lastError = "Не удалось скачать «\(t.title)»: \(error.localizedDescription)"
             }
         }
     }
+
+    func cancelDownload(_ t: Track) { Downloader.shared.cancel(t.id) }
 
     func removeDownload(_ t: Track) {
         guard var saved = tracks[t.id], let name = saved.localFileName else { return }
@@ -345,8 +354,13 @@ final class Library: ObservableObject {
     // MARK: Хранение
 
     private func load() {
-        guard let data = try? Data(contentsOf: stateURL),
-              let s = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
+        guard let data = try? Data(contentsOf: stateURL) else { return }
+        guard let s = try? JSONDecoder().decode(Snapshot.self, from: data) else {
+            // Файл не прочитался: откладываем его в сторону, чтобы новая медиатека его не затёрла.
+            let bad = stateURL.deletingLastPathComponent().appendingPathComponent("library-damaged-\(Int(Date().timeIntervalSince1970)).json")
+            try? data.write(to: bad)
+            return
+        }
         tracks = s.tracks
         favorites = s.favorites
         recents = s.recents

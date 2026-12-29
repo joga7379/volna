@@ -1,0 +1,46 @@
+name: Проверка
+
+on:
+  push:
+    branches: [dev]
+
+concurrency:
+  group: ios-check
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Тесты на симуляторе
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: com.joga7379.abomusic
+      TEAM_ID: ""
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+          brew install xcodegen xcbeautify && xcodegen generate
+          xcrun simctl list devices available
+      - name: Тесты
+        run: |
+          set -o pipefail
+          pick() { xcrun simctl list devices available | grep -E "$1" | tail -1 | grep -oE '[0-9A-F-]{36}'; }
+          ID=$(pick 'iPhone.*(Duo|Fold)' || pick 'iPhone')
+          xcrun simctl boot "$ID" || true
+          xcodebuild test -project AboMusic.xcodeproj -scheme AboMusic \
+            -destination "id=$ID" -resultBundlePath build/r.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | xcbeautify --renderer github-actions
+      - name: Снимки
+        if: always()
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path build/r.xcresult --output-path shots || true
+          grep -E "error:|failed|passed|Executed" build.log | tail -80 > shots/summary.txt || true
+          for f in shots/*.png; do sips -Z 1200 "$f" >/dev/null || true; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 7 }
