@@ -11,7 +11,11 @@ concurrency:
 jobs:
   tests:
     name: Тесты на симуляторе
-    runs-on: xcode-27
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [xcode-27, macos-26, macos-26-intel]
     timeout-minutes: 60
     env:
       BUNDLE_ID: com.joga7379.abomusic
@@ -43,4 +47,4 @@ jobs:
           for f in shots/*.png; do sips -Z 1200 "$f" >/dev/null || true; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots, retention-days: 7 }
+        with: { name: "shots-${{ matrix.os }}", path: shots, retention-days: 7 }
