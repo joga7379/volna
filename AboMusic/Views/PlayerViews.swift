@@ -119,6 +119,7 @@ struct NowPlayingView: View {
                         }
                         .padding(.horizontal, 32)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .topLeading) { SleepBadge().padding(.top, 8).padding(.leading, 40) }
                     } else {
                         // Колонка по центру; на раскрытом Duo ограничиваем ширину, как у Apple Music.
                         let colW = min(w - 48, w > h ? max(w * 0.5, 480) : 680)
@@ -131,6 +132,7 @@ struct NowPlayingView: View {
                             Spacer(minLength: 8)
                         }
                         .frame(maxWidth: .infinity)
+                        .overlay(alignment: .topTrailing) { SleepBadge().padding(.top, 6).padding(.trailing, 16) }
                     }
                 } else {
                     VStack(spacing: 12) {
@@ -145,7 +147,6 @@ struct NowPlayingView: View {
             }
             .frame(width: w, height: h)
         }
-        .overlay(alignment: .topTrailing) { SleepBadge().padding(.top, 6).padding(.trailing, 16) }
         .background { background }
         .offset(y: max(dragY, 0))
         .gesture(dismissDrag)
