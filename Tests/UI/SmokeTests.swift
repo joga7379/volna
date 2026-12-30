@@ -58,24 +58,23 @@ final class SmokeTests: XCTestCase {
         app.buttons["15 минут"].firstMatch.tap()
         sleep(2)
         shot("22-timer")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        sleep(3)
-        shot("23-landscape")
-        XCUIDevice.shared.orientation = .portrait
-        sleep(2)
         app.buttons["Ещё"].firstMatch.tap()
         sleep(1)
         shot("23a-menu")
         app.buttons["Эквалайзер"].firstMatch.tap()
         sleep(3)
         shot("23b-eq")
-        let tree = XCTAttachment(string: app.debugDescription)
-        tree.name = "tree"; tree.lifetime = .keepAlways
-        add(tree)
         app.buttons["Бас"].firstMatch.tap()
         sleep(1)
         shot("24-eq")
         app.buttons["Ровно"].firstMatch.tap()
+        app.buttons["Готово"].firstMatch.tap()
+        sleep(1)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        shot("23-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
         XCTAssertEqual(app.state, .runningForeground)
 
         app.terminate()

@@ -26,15 +26,24 @@ struct EqualizerView: View {
                 .padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Theme.card))
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
                     ForEach(EQ.presets) { p in
-                        Chip(title: p.name, selected: settings.eqEnabled && settings.eqGains == p.gains) {
+                        let on = settings.eqEnabled && settings.eqGains == p.gains
+                        Button {
                             Haptics.tap()
                             withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
                                 settings.eqGains = p.gains
                                 settings.eqEnabled = true
                             }
+                        } label: {
+                            Text(p.name)
+                                .font(.system(size: 14, weight: .semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(Capsule().fill(on ? Theme.accent : Theme.cardHi))
+                                .foregroundStyle(on ? .black : .white)
                         }
+                        .buttonStyle(PressScale())
                     }
                 }
 
