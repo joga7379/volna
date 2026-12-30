@@ -12,13 +12,17 @@ final class EqualizerTests: XCTestCase {
             mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsNonInterleaved, mBytesPerPacket: 4, mFramesPerPacket: 1,
             mBytesPerFrame: 4, mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0))
         let n = 44100
-        var x = (0..<n).map { Float(0.1 * sin(2 * .pi * freq * Double($0) / rate)) }
+        let step: Double = 2.0 * Double.pi * freq / rate
+        var x = [Float]()
+        for i in 0..<n { x.append(Float(0.1 * sin(step * Double(i)))) }
         x.withUnsafeMutableBytes { raw in
             var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(raw.count), mData: raw.baseAddress))
             k.process(&list, frames: n)
         }
         XCTAssertTrue(x.allSatisfy(\.isFinite))
-        let rms = sqrt(x[(n / 2)...].reduce(0.0) { $0 + Double($1 * $1) } / Double(n / 2))
+        var sum: Double = 0
+        for v in x[(n / 2)...] { sum += Double(v) * Double(v) }
+        let rms: Double = (sum / Double(n / 2)).squareRoot()
         return 20 * log10(rms / (0.1 / 2.0.squareRoot()))
     }
 
@@ -103,7 +107,9 @@ final class CrossfadeTests: XCTestCase {
     /// Настоящий переход между двумя файлами, с включённым эквалайзером.
     func testCrossfadeMovesToNextTrackAndKeepsPlaying() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("cf.wav")
-        let tone = (0..<(44100 * 20)).map { Int16(3000 * sin(2 * .pi * 440 * Double($0) / 44100)) }
+        var tone = [Int16]()
+        let step: Double = 2.0 * Double.pi * 440.0 / 44100.0
+        for i in 0..<(44100 * 20) { tone.append(Int16(3000.0 * sin(step * Double(i)))) }
         try WAV.make(samples: tone, rate: 44100).write(to: url)
         let s = AppSettings.shared
         s.crossfade = 3; s.eqGains = EQ.presets[1].gains; s.eqEnabled = true

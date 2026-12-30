@@ -3,7 +3,9 @@ import XCTest
 
 final class PaletteTests: XCTestCase {
     private func pixels(_ c: [(UInt8, UInt8, UInt8)], each: Int = 100) -> [UInt8] {
-        c.flatMap { p in (0..<each).flatMap { _ in [p.0, p.1, p.2, 255] } }
+        var out: [UInt8] = []
+        for p in c { for _ in 0..<each { out += [p.0, p.1, p.2, 255] } }
+        return out
     }
 
     func testAlwaysFourReadableColors() {
