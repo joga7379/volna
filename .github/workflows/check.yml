@@ -1,8 +1,8 @@
 name: Проверка
 
+# Только вручную: в приватном репозитории минуты Mac платные.
 on:
-  push:
-    branches: [dev]
+  workflow_dispatch:
 
 concurrency:
   group: ios-check
@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27, macos-26]
+        os: [xcode-27]
     timeout-minutes: 60
     permissions:
       contents: write
