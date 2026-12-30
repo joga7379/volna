@@ -246,6 +246,7 @@ struct NowPlayingView: View {
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(.white.opacity(0.12)))
             }
+            .accessibilityLabel("Ещё")
         }
         .foregroundStyle(.white)
     }

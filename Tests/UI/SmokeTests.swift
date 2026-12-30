@@ -37,4 +37,55 @@ final class SmokeTests: XCTestCase {
         shot("10-stats")
         XCTAssertEqual(app.state, .runningForeground)
     }
+
+    @MainActor
+    func testPlayerTimerEqualizerAndSettings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        let mini = app.staticTexts["Ночной рейс"].firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 15), "сохранённый трек должен стоять в мини-плеере")
+        mini.tap()
+        sleep(2)
+        app.buttons["Играть"].firstMatch.tap()
+        sleep(3)
+        shot("20-player")
+        app.buttons["Ещё"].firstMatch.tap()
+        sleep(1)
+        shot("21-menu")
+        app.buttons["Таймер сна"].firstMatch.tap()
+        sleep(1)
+        app.buttons["15 минут"].firstMatch.tap()
+        sleep(2)
+        shot("22-timer")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        shot("23-landscape")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        app.buttons["Ещё"].firstMatch.tap()
+        sleep(1)
+        app.buttons["Эквалайзер"].firstMatch.tap()
+        sleep(2)
+        app.buttons["Бас"].firstMatch.tap()
+        sleep(1)
+        shot("24-eq")
+        app.buttons["Ровно"].firstMatch.tap()
+        XCTAssertEqual(app.state, .runningForeground)
+
+        app.terminate()
+        app.launch()
+        app.buttons["Настройки"].firstMatch.tap()
+        sleep(2)
+        shot("25-settings")
+        app.swipeUp()
+        sleep(1)
+        shot("26-settings2")
+        app.terminate()
+        app.launch()
+        app.buttons["Медиатека"].firstMatch.tap()
+        app.staticTexts["Статистика"].firstMatch.tap()
+        sleep(3)
+        shot("27-stats")
+    }
 }

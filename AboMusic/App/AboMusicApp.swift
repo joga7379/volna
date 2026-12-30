@@ -13,12 +13,20 @@ struct AboMusicApp: App {
         let nav = UINavigationBarAppearance()
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = .black
+        // На iOS 26+ непрозрачная шапка закрывает крупный заголовок, поэтому у верхнего края она прозрачная.
+        let edge = UINavigationBarAppearance()
+        edge.configureWithTransparentBackground()
+        edge.titleTextAttributes = [.foregroundColor: UIColor.white]
+        edge.largeTitleTextAttributes = [.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 34, weight: .heavy)]
         nav.shadowColor = .clear
         nav.titleTextAttributes = [.foregroundColor: UIColor.white]
         nav.largeTitleTextAttributes = [.foregroundColor: UIColor.white, .font: UIFont.systemFont(ofSize: 34, weight: .heavy)]
         UINavigationBar.appearance().standardAppearance = nav
-        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = edge
         UINavigationBar.appearance().compactAppearance = nav
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-demo") { Demo.seed() }
+        #endif
     }
 
     var body: some Scene {
