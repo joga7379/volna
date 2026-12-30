@@ -114,7 +114,7 @@ final class PlayerStateTests: XCTestCase {
         XCTAssertFalse(p.isPlaying, "музыка стояла на паузе и должна остаться на паузе")
     }
 
-    func wait(_ what: String, _ seconds: Double = 15, _ cond: () -> Bool) async throws {
+    func wait(_ what: String, _ seconds: Double = 15, _ cond: @escaping @MainActor () -> Bool) async throws {
         let end = Date().addingTimeInterval(seconds)
         while !cond() {
             if Date() > end { XCTFail("Не дождались: \(what)"); return }
