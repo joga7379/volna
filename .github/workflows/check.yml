@@ -1,7 +1,9 @@
 name: Проверка
 
-# Только вручную: в приватном репозитории минуты Mac платные.
+# Ветка dev проверяется, только пока репозиторий публичный: в приватном минуты Mac платные.
 on:
+  push:
+    branches: [dev]
   workflow_dispatch:
 
 concurrency:
@@ -11,11 +13,12 @@ concurrency:
 jobs:
   tests:
     name: Тесты на симуляторе
+    if: ${{ !github.event.repository.private }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27]
+        os: [xcode-27, macos-26]
     timeout-minutes: 60
     permissions:
       contents: write

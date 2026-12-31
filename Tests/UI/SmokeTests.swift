@@ -92,4 +92,30 @@ final class SmokeTests: XCTestCase {
         sleep(3)
         shot("27-stats")
     }
+
+    /// Пункт управления поверх плеера обрывает свайп: плеер обязан вернуться на место.
+    @MainActor
+    func testControlCenterDoesNotShiftPlayer() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo"]
+        app.launch()
+        let mini = app.staticTexts["Ночной рейс"].firstMatch
+        XCTAssertTrue(mini.waitForExistence(timeout: 15))
+        mini.tap()
+        sleep(2)
+        let more = app.buttons["Ещё"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        let before = more.frame
+        XCTAssertGreaterThanOrEqual(app.descendants(matching: .any)["Свернуть плеер"].firstMatch.frame.minY, 0, "полоска должна быть на экране")
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.0))
+        top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)))
+        sleep(2)
+        shot("30-control-center")
+        XCUIDevice.shared.press(.home)
+        sleep(2)
+        app.activate()
+        sleep(2)
+        shot("31-after")
+        if more.exists { XCTAssertEqual(more.frame.minY, before.minY, accuracy: 1, "плеер съехал") }
+    }
 }

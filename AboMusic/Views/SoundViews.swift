@@ -69,6 +69,7 @@ private struct EQBand: View {
     let label: String
     @Binding var value: Double
     @State private var start: Double?
+    @GestureState private var touching = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -86,6 +87,7 @@ private struct EQBand: View {
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 2)
+                    .updating($touching) { _, on, _ in on = true }
                     .onChanged { v in
                         let s = start ?? value
                         if start == nil { start = value }
@@ -94,6 +96,7 @@ private struct EQBand: View {
                         if r != value { value = r; Haptics.tap() }
                     }
                     .onEnded { _ in start = nil })
+                .onChange(of: touching) { _, on in if !on { start = nil } }
                 .onTapGesture(count: 2) { withAnimation { value = 0 } }
             }
             Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)

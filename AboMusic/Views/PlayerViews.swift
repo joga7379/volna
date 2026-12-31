@@ -103,7 +103,12 @@ struct NowPlayingView: View {
     @State private var scrubbing: Double?
     @State private var showQueue = false
     @State private var showEQ = false
-    @State private var dragY: CGFloat = 0
+    /// Сдвиг при свайпе вниз. GestureState сам возвращается в ноль, даже если жест оборвала система
+    /// (Пункт управления, уведомления, меню), поэтому плеер не может застрять на полпути.
+    @GestureState private var dragY: CGFloat = 0
+
+    /// Высота всего, кроме обложки: полоска, название, перемотка, кнопки, громкость, нижний ряд и отступы.
+    private static let chromeHeight: CGFloat = 400
 
     var body: some View {
         GeometryReader { geo in
@@ -125,7 +130,7 @@ struct NowPlayingView: View {
                         VStack(spacing: 0) {
                             grabber.padding(.top, 8)
                             Spacer(minLength: 12)
-                            artwork(t, size: min(colW, h * (w > h ? 0.46 : 0.42)))
+                            artwork(t, size: min(colW, h * (w > h ? 0.46 : 0.42), h - Self.chromeHeight))
                             Spacer(minLength: 16)
                             controlsColumn(t).frame(width: colW)
                             Spacer(minLength: 8)
@@ -173,17 +178,15 @@ struct NowPlayingView: View {
 
     private var dismissDrag: some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .onChanged { v in
+            .updating($dragY) { v, y, _ in
                 // Только вертикальный жест вниз, чтобы не мешать слайдеру.
                 if v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) {
-                    dragY = v.translation.height
+                    y = v.translation.height
                 }
             }
             .onEnded { v in
-                if dragY > 140 || v.predictedEndTranslation.height > 380 {
-                    onCollapse()
-                }
-                dragY = 0
+                guard v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) else { return }
+                if v.translation.height > 140 || v.predictedEndTranslation.height > 380 { onCollapse() }
             }
     }
 
@@ -591,6 +594,8 @@ struct ElasticBar: View {
     let onEnd: () -> Void
 
     @State private var active = false
+    /// Палец на полосе. Сбрасывается и при обрыве жеста системой — тогда отпускаем ползунок сами.
+    @GestureState private var touching = false
     @State private var startValue: Double = 0
     @State private var edge: Int = 0   // -1 / 0 / 1 — упёрлись в край (для «резинки» и отклика)
 
@@ -609,6 +614,7 @@ struct ElasticBar: View {
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
+                    .updating($touching) { _, on, _ in on = true }
                     .onChanged { v in
                         if !active {
                             active = true
@@ -623,17 +629,21 @@ struct ElasticBar: View {
                         edge = newEdge
                         onChange(clamped)
                     }
-                    .onEnded { _ in
-                        active = false
-                        edge = 0
-                        Haptics.release()
-                        onEnd()
-                    }
+                    .onEnded { _ in finish() }
             )
+            .onChange(of: touching) { _, on in if !on { finish() } }
             .animation(.spring(response: 0.32, dampingFraction: 0.72), value: active)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: edge)
         }
         .frame(height: 30)
+    }
+
+    private func finish() {
+        guard active else { return }
+        active = false
+        edge = 0
+        Haptics.release()
+        onEnd()
     }
 }
 
