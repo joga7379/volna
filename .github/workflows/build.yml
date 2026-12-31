@@ -62,6 +62,5 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest build/AboMusic-unsigned.ipa \
             --title "АбоМьюзик (сборка $((${{ github.run_number }} + 22)), без подписи)" \
-            --notes "IPA без подписи. Подпиши своим сертификатом (ESign, Sideloadly, Scarlet и т.п.) и установи." \
-            --target "${{ github.sha }}"
+            --notes "IPA без подписи. Подпиши своим сертификатом (ESign, Sideloadly, Scarlet и т.п.) и установи."
 
