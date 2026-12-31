@@ -1,0 +1,66 @@
+Ignoring --strip-bitcode because --sign was not passed
+Ignoring --strip-bitcode because --sign was not passed
+Ignoring --strip-bitcode because --sign was not passed
+Test Case '-[AboMusicTests.BackupTests testMissingLocalFilesAreReported]' passed (0.009 seconds).
+Test Case '-[AboMusicTests.BackupTests testRejectsForeignFiles]' passed (0.014 seconds).
+Test Case '-[AboMusicTests.BackupTests testRoundTripMergesWithoutLosing]' passed (0.054 seconds).
+Test Suite 'BackupTests' passed at 2026-12-31 16:46:44.706.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.077 (0.088) seconds
+Test Case '-[AboMusicTests.CrossfadeTests testCrossfadeMovesToNextTrackAndKeepsPlaying]' passed (14.794 seconds).
+Test Case '-[AboMusicTests.CrossfadeTests testRules]' passed (0.002 seconds).
+Test Suite 'CrossfadeTests' passed at 2026-12-31 16:46:59.505.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 14.795 (14.798) seconds
+Test Case '-[AboMusicTests.DownloaderTests testDownloadReportsProgressAndDeliversFile]' passed (10.899 seconds).
+Test Case '-[AboMusicTests.DownloaderTests testFileNames]' passed (0.006 seconds).
+Test Suite 'DownloaderTests' passed at 2026-12-31 16:47:10.414.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 10.905 (10.908) seconds
+Test Case '-[AboMusicTests.EqualizerTests testBandBoostsItsFrequencyOnly]' passed (0.082 seconds).
+Test Case '-[AboMusicTests.EqualizerTests testCut]' passed (0.030 seconds).
+Test Case '-[AboMusicTests.EqualizerTests testExtremeSettingsStayStable]' passed (0.580 seconds).
+Test Case '-[AboMusicTests.EqualizerTests testFlatDoesNothing]' passed (0.074 seconds).
+Test Suite 'EqualizerTests' passed at 2026-12-31 16:47:11.183.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.766 (0.769) seconds
+Test Case '-[AboMusicTests.PaletteTests testAlwaysFourReadableColors]' passed (0.003 seconds).
+Test Case '-[AboMusicTests.PaletteTests testKeepsMainColors]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.PaletteTests testMeshStaysInBounds]' passed (0.107 seconds).
+Test Suite 'PaletteTests' passed at 2026-12-31 16:47:11.295.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.110 (0.111) seconds
+Test Case '-[AboMusicTests.PlayerStateTests testBrokenIndexIsIgnored]' passed (0.007 seconds).
+Test Case '-[AboMusicTests.PlayerStateTests testLongQueueIsTrimmedAroundCurrent]' passed (0.004 seconds).
+Test Case '-[AboMusicTests.PlayerStateTests testRestoreThenVoiceHoldResumes]' passed (2.379 seconds).
+Test Case '-[AboMusicTests.PlayerStateTests testStateRoundTripKeepsPlace]' passed (0.012 seconds).
+Test Suite 'PlayerStateTests' passed at 2026-12-31 16:47:13.699.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 2.401 (2.404) seconds
+Test Case '-[AboMusicTests.QueueLogicTests testEndOfChain]' passed (0.001 seconds).
+sts.QueueLogicTests testLibraryOnlyTrackPlaysAlone]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testMoveToNext]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testPositionSurvivesDroppedTracks]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testRunStopsAtOtherSource]' passed (0.003 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testTargetDetectsEditedQueue]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testUserPauseIsNotTheEnd]' passed (0.002 seconds).
+Test Suite 'QueueLogicTests' passed at 2026-12-31 16:47:13.892.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.013 (0.193) seconds
+Test Case '-[AboMusicTests.SleepTimerTests testEndOfTrackStopsBeforeNext]' passed (8.473 seconds).
+Test Case '-[AboMusicTests.SleepTimerTests testGainIsSmooth]' passed (0.002 seconds).
+Test Suite 'SleepTimerTests' passed at 2026-12-31 16:47:22.373.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 8.475 (8.478) seconds
+Test Case '-[AboMusicTests.StatsTests testMergeTwiceDoesNotDouble]' passed (0.035 seconds).
+Test Case '-[AboMusicTests.StatsTests testMonthAndYear]' passed (0.008 seconds).
+Test Case '-[AboMusicTests.StatsTests testText]' passed (0.003 seconds).
+Test Case '-[AboMusicTests.StatsTests testTicksIgnoreGaps]' passed (0.001 seconds).
+Test Suite 'StatsTests' passed at 2026-12-31 16:47:22.423.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.047 (0.049) seconds
+Test Suite 'AboMusicTests.xctest' passed at 2026-12-31 16:47:22.423.
+	 Executed 31 tests, with 0 failures (0 unexpected) in 37.590 (37.806) seconds
+Test Suite 'All tests' passed at 2026-12-31 16:47:22.424.
+	 Executed 31 tests, with 0 failures (0 unexpected) in 37.590 (37.811) seconds
+Test Case '-[AboMusicUITests.SmokeTests testControlCenterDoesNotShiftPlayer]' passed (49.408 seconds).
+Test Case '-[AboMusicUITests.SmokeTests testLibraryStatsAndSettings]' passed (38.468 seconds).
+Test Case '-[AboMusicUITests.SmokeTests testPlayerTimerEqualizerAndSettings]' passed (119.176 seconds).
+Test Case '-[AboMusicUITests.SmokeTests testWalkThroughTabs]' passed (39.711 seconds).
+Test Suite 'SmokeTests' passed at 2026-12-31 16:52:28.835.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 246.763 (246.770) seconds
+Test Suite 'AboMusicUITests.xctest' passed at 2026-12-31 16:52:28.836.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 246.763 (246.772) seconds
+Test Suite 'All tests' passed at 2026-12-31 16:52:28.837.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 246.763 (246.774) seconds

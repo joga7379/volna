@@ -1,0 +1,179 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "CBEA2051-46A0-405A-B091-AA091BF6C315.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "31-after_0_4DE509C3-B39A-4F3C-87FE-25764E667458.png",
+        "timestamp" : 1798735750.263
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "2C558290-A6A8-4161-AE10-B51CE4EA3299.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "30-control-center_0_5DD3C662-790A-4B3E-A918-9EA4F9748B5E.png",
+        "timestamp" : 1798735745.066
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testControlCenterDoesNotShiftPlayer()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testControlCenterDoesNotShiftPlayer"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "B0ED0EB7-F7B4-4353-856F-33DF1D7C6471.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "10-stats_0_AEA30B6D-25D3-47CC-9B39-71F0E97596C7.png",
+        "timestamp" : 1798735789.664
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testLibraryStatsAndSettings()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testLibraryStatsAndSettings"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "4E0AA35F-0299-44E3-A444-8B3CABE56DFE.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "27-stats_0_9EEB5468-776F-4C79-ADE4-1BCF78EA93F7.png",
+        "timestamp" : 1798735908.176
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "43332FA3-9CFB-449A-9279-C420B6ED59F0.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "26-settings2_0_AFADAB67-C19D-4E94-9639-BEE410D31F71.png",
+        "timestamp" : 1798735890.051
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "6E1B4E5D-199D-4DAD-95E0-5661D8AF7E9E.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "25-settings_0_CEFBFEA8-F4DE-4C25-B628-1B8C4969E4B6.png",
+        "timestamp" : 1798735884.922
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "CD82DF9F-FBDE-4E0D-8FFF-6FB3E5C75D95.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "23-landscape_0_072538C9-C329-45BF-8561-72F650CCE026.png",
+        "timestamp" : 1798735865.039
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "E8F8FCE4-8FF6-4AAC-ACBC-DCC87428C0EE.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "24-eq_0_302578BA-B806-4080-B9FE-6A28C7AE5E05.png",
+        "timestamp" : 1798735855.396
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "443792E7-4AC1-4917-B32F-351DE9D29022.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "23b-eq_0_38C90FFA-DFA9-4A6C-B61E-05AB072568F0.png",
+        "timestamp" : 1798735844.781
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "BCBF5369-2BD1-4DE1-927E-9EECF775BE79.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "23a-menu_0_232E6A85-4ADD-4DFF-81ED-C403CCCEB29A.png",
+        "timestamp" : 1798735834.582
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "4F76D62B-FB1C-428A-A818-1DF5935EF5B4.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "22-timer_0_C4950DA5-4EE6-43EC-ABB0-86F062BD8785.png",
+        "timestamp" : 1798735830.272
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "8F6B6C3A-819B-42BA-8D29-E296A3EDF1F1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "21-menu_0_0AE5F6BC-869A-4927-8FEE-077DBD5747C3.png",
+        "timestamp" : 1798735818.534
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "4F0769F8-485B-45F1-99BF-3CCFBC934C18.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "20-player_0_081049B7-F37A-45B5-AD97-2A2EA4421557.png",
+        "timestamp" : 1798735815.071
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testPlayerTimerEqualizerAndSettings()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testPlayerTimerEqualizerAndSettings"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "FAA57612-53D7-403C-9EE0-756FBA28CDAA.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "04-tab_0_CBDB331E-2C25-4B03-9969-C9E9A24344DF.png",
+        "timestamp" : 1798735948.571
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "7D5B095D-7741-4EF3-BDBA-3A06894EA789.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "03-tab_0_2BDF2E17-949C-4C1F-8CE2-CEF5F8429BFD.png",
+        "timestamp" : 1798735941.967
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "1FEE2273-E665-499D-8815-972BC5AF19A6.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "02-tab_0_7CFDCD66-F4EC-4D04-A656-96ACA3A3C509.png",
+        "timestamp" : 1798735935.74
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "2842ADE0-EA39-4B18-B79F-3874B9EB5ECE",
+        "deviceName" : "iPhone 17",
+        "exportedFileName" : "F0EC29C1-D74F-4ECF-8C1B-CD2B83FFB9E6.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "01-home_0_0DFD7E9B-9F4E-4927-B599-76A8AF432F36.png",
+        "timestamp" : 1798735928.717
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testWalkThroughTabs()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testWalkThroughTabs"
+  }
+]
