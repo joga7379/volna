@@ -106,7 +106,7 @@ final class SmokeTests: XCTestCase {
         let more = app.buttons["Ещё"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 5))
         let before = more.frame
-        XCTAssertGreaterThanOrEqual(app.descendants(matching: .any)["Свернуть плеер"].firstMatch.frame.minY, 0, "полоска должна быть на экране")
+        XCTAssertGreaterThanOrEqual(app.descendants(matching: .any)["Свернуть плеер"].firstMatch.frame.midY, 8, "полоска должна быть на экране")
         let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.0))
         top.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)))
         sleep(2)
