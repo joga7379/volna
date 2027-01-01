@@ -106,6 +106,7 @@ struct NowPlayingView: View {
     /// Сдвиг при свайпе вниз. GestureState сам возвращается в ноль, даже если жест оборвала система
     /// (Пункт управления, уведомления, меню), поэтому плеер не может застрять на полпути.
     @GestureState private var dragY: CGFloat = 0
+    @State private var screenWidth: CGFloat = 0
 
     /// Высота всего, кроме обложки: полоска, название, перемотка, кнопки, громкость, нижний ряд и отступы.
     private static let chromeHeight: CGFloat = 400
@@ -154,6 +155,7 @@ struct NowPlayingView: View {
                 SleepBadge().padding(.top, 8).padding(.horizontal, sideBySide ? 40 : 16)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
         .background { background }
         .offset(y: max(dragY, 0))
         .gesture(dismissDrag)
@@ -179,15 +181,20 @@ struct NowPlayingView: View {
     private var dismissDrag: some Gesture {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .updating($dragY) { v, y, _ in
-                // Только вертикальный жест вниз, чтобы не мешать слайдеру.
-                if v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) {
-                    y = v.translation.height
-                }
+                if Self.isDismiss(start: v.startLocation, move: v.translation, width: screenWidth) { y = v.translation.height }
             }
             .onEnded { v in
-                guard v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) else { return }
+                guard Self.isDismiss(start: v.startLocation, move: v.translation, width: screenWidth) else { return }
                 if v.translation.height > 140 || v.predictedEndTranslation.height > 380 { onCollapse() }
             }
+    }
+
+    /// Свайп вниз наш, только если он вертикальный (не мешает ползункам) и начат не у самого верхнего края:
+    /// оттуда система вызывает Пункт управления и уведомления. По центру края — полоска закрытия, там можно.
+    nonisolated static func isDismiss(start: CGPoint, move: CGSize, width: CGFloat) -> Bool {
+        guard move.height > 0, abs(move.height) > abs(move.width) else { return false }
+        let onGrabber = width > 0 && abs(start.x - width / 2) < 50
+        return start.y > 44 || onGrabber
     }
 
     // MARK: Фон
