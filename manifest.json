@@ -1,0 +1,179 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "8AF31956-D9FB-49B1-ACF6-CE7A6A3D6F5A.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "31-after_0_978AC13C-6E0B-40A9-9E91-60833BA85F3E.png",
+        "timestamp" : 1798842062.507
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "A6147079-1A46-46B0-BAAA-EF6F5F817DF5.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "30-control-center_0_1CF24AEA-76E9-460E-9403-916E98B1A1C9.png",
+        "timestamp" : 1798842052.458
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testControlCenterDoesNotShiftPlayer()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testControlCenterDoesNotShiftPlayer"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "70300CEA-3668-4D0A-9CBE-83363DA30FE1.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "10-stats_0_127F07CA-46A5-473B-A0E3-C0A7CE4D29B1.png",
+        "timestamp" : 1798842083.094
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testLibraryStatsAndSettings()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testLibraryStatsAndSettings"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "D530763C-AD55-44D0-A275-8DD48C2D80A8.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "27-stats_0_863F115F-02B0-4603-9BDF-5C221FA18F28.png",
+        "timestamp" : 1798842173.57
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "BD3ABCC1-83D6-48B3-ADB5-25E12B7323AA.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "26-settings2_0_8EA017E4-5AB8-4C0F-876F-011CD7F70BEA.png",
+        "timestamp" : 1798842155.534
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "99AE2278-3C1F-4F05-8798-D5387A0BB0B8.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "25-settings_0_0320A6F4-3BA3-4B90-9FDC-30E8A25BF59C.png",
+        "timestamp" : 1798842151.254
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "165387FB-D23A-42FD-AF04-EA4D4B3D41D2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "23-landscape_0_09786FAD-DE7C-4E0A-9680-F549D0DCBD95.png",
+        "timestamp" : 1798842134.097
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "E586C277-DEDE-407C-8FF6-C0F5D15D369F.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "24-eq_0_BE1673F8-9DDA-4065-A960-64B25FD22D1E.png",
+        "timestamp" : 1798842127.11
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "D8C85E66-C9F5-4B33-ABD0-07F1AAE12DBD.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "23b-eq_0_60F6243D-92CD-4348-8B5E-29504B3C1671.png",
+        "timestamp" : 1798842124.637
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "5B050F62-E324-4285-931B-4B853DD0A914.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "23a-menu_0_CA62DAD0-63FE-4E15-86F5-34BB643BC199.png",
+        "timestamp" : 1798842117.803
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "8F251603-0CAD-4FBF-9095-55905CEDB8B5.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "22-timer_0_DEC557BA-E18E-4EF8-9D41-4841A78E5F6C.png",
+        "timestamp" : 1798842114.528
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "AB51C032-26CB-489C-A880-86614F44C3DD.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "21-menu_0_E79C6567-FE6C-4393-8C51-DC4FB0B7E457.png",
+        "timestamp" : 1798842105.764
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "C5607DF8-4A2F-4BE9-8914-AA3AE1C9E7A3.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "20-player_0_2A191415-526E-43B6-9E3A-03ABC2761874.png",
+        "timestamp" : 1798842102.39
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testPlayerTimerEqualizerAndSettings()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testPlayerTimerEqualizerAndSettings"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "E0C5B256-BBF6-454F-85F6-25F13E3D80C2.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "04-tab_0_7912E208-D189-47E5-A3B3-942A5582B74A.png",
+        "timestamp" : 1798842259.879
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "2ABC5826-924F-40D4-B1F7-D0989FCA21DB.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "03-tab_0_1AB5CF69-61BC-4E53-A967-3CF670851F74.png",
+        "timestamp" : 1798842250.185
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "A70A9148-F88D-490F-AEEE-3A66B804FB45.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "02-tab_0_751E26CC-8ED0-419A-BF3F-F27699371217.png",
+        "timestamp" : 1798842240.563
+      },
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "76F23A9A-4125-41F1-BB30-303F85A79E46",
+        "deviceName" : "iPhone Duo",
+        "exportedFileName" : "7334513E-1B24-49B5-ADB7-D49ED6D917B9.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "01-home_0_5735A180-C9E0-4280-9153-47F4D7546647.png",
+        "timestamp" : 1798842206.305
+      }
+    ],
+    "testIdentifier" : "SmokeTests/testWalkThroughTabs()",
+    "testIdentifierURL" : "test://com.apple.xcode/AboMusic/AboMusicUITests/SmokeTests/testWalkThroughTabs"
+  }
+]

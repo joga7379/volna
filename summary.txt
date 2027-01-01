@@ -1,0 +1,80 @@
+Ignoring --strip-bitcode because --sign was not passed
+Ignoring --strip-bitcode because --sign was not passed
+Ignoring --strip-bitcode because --sign was not passed
+Test Case '-[AboMusicTests.BackupTests testMissingLocalFilesAreReported]' passed (0.010 seconds).
+Test Case '-[AboMusicTests.BackupTests testRejectsForeignFiles]' passed (0.009 seconds).
+Test Case '-[AboMusicTests.BackupTests testRoundTripMergesWithoutLosing]' passed (0.044 seconds).
+Test Suite 'BackupTests' passed at 2027-01-01 22:19:43.435.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.064 (0.068) seconds
+IOSurfaceClientSetSurfaceNotify failed e00002c7
+2027-01-01 22:19:56.884672+0000 AboMusic[6551:25233] fopen failed for data file: errno = 2 (No such file or directory)
+2027-01-01 22:19:57.585673+0000 AboMusic[6551:25233] fopen failed for data file: errno = 2 (No such file or directory)
+Test Case '-[AboMusicTests.CrossfadeTests testCrossfadeMovesToNextTrackAndKeepsPlaying]' passed (14.350 seconds).
+Test Case '-[AboMusicTests.CrossfadeTests testRules]' passed (0.001 seconds).
+Test Suite 'CrossfadeTests' passed at 2027-01-01 22:19:57.789.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 14.351 (14.353) seconds
+Test Case '-[AboMusicTests.DismissTests testPlayerStillCloses]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.DismissTests testSystemEdgeSwipesAreIgnored]' passed (0.001 seconds).
+Test Suite 'DismissTests' passed at 2027-01-01 22:19:57.793.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Case '-[AboMusicTests.DownloaderTests testDownloadReportsProgressAndDeliversFile]' passed (0.105 seconds).
+Test Case '-[AboMusicTests.DownloaderTests testFileNames]' passed (0.001 seconds).
+Test Suite 'DownloaderTests' passed at 2027-01-01 22:19:57.901.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.107 (0.108) seconds
+Test Case '-[AboMusicTests.EqualizerTests testBandBoostsItsFrequencyOnly]' passed (0.045 seconds).
+Test Case '-[AboMusicTests.EqualizerTests testCut]' passed (0.019 seconds).
+Test Case '-[AboMusicTests.EqualizerTests testExtremeSettingsStayStable]' passed (0.252 seconds).
+Test Case '-[AboMusicTests.EqualizerTests testFlatDoesNothing]' passed (0.043 seconds).
+Test Suite 'EqualizerTests' passed at 2027-01-01 22:19:58.262.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.359 (0.361) seconds
+Test Case '-[AboMusicTests.PaletteTests testAlwaysFourReadableColors]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.PaletteTests testKeepsMainColors]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.PaletteTests testMeshStaysInBounds]' passed (0.004 seconds).
+Test Suite 'PaletteTests' passed at 2027-01-01 22:19:58.270.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.007 (0.008) seconds
+Test Case '-[AboMusicTests.PlayerStateTests testBrokenIndexIsIgnored]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.PlayerStateTests testLongQueueIsTrimmedAroundCurrent]' passed (0.002 seconds).
+Test Case '-[AboMusicTests.PlayerStateTests testRestoreThenVoiceHoldResumes]' passed (1.460 seconds).
+Test Case '-[AboMusicTests.PlayerStateTests testStateRoundTripKeepsPlace]' passed (0.004 seconds).
+Test Suite 'PlayerStateTests' passed at 2027-01-01 22:19:59.740.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.468 (1.470) seconds
+Test Case '-[AboMusicTests.QueueLogicTests testEndOfChain]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testLibraryOnlyTrackPlaysAlone]' passed (0.003 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testMoveToNext]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testPositionSurvivesDroppedTracks]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testRunStopsAtOtherSource]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testTargetDetectsEditedQueue]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.QueueLogicTests testUserPauseIsNotTheEnd]' passed (0.001 seconds).
+Test Suite 'QueueLogicTests' passed at 2027-01-01 22:19:59.750.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.007 (0.009) seconds
+Test Case '-[AboMusicTests.SleepTimerTests testEndOfTrackStopsBeforeNext]' passed (8.066 seconds).
+Test Case '-[AboMusicTests.SleepTimerTests testGainIsSmooth]' passed (0.001 seconds).
+Test Suite 'SleepTimerTests' passed at 2027-01-01 22:20:07.819.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 8.067 (8.068) seconds
+Test Case '-[AboMusicTests.StatsTests testMergeTwiceDoesNotDouble]' passed (0.016 seconds).
+Test Case '-[AboMusicTests.StatsTests testMonthAndYear]' passed (0.004 seconds).
+Test Case '-[AboMusicTests.StatsTests testText]' passed (0.001 seconds).
+Test Case '-[AboMusicTests.StatsTests testTicksIgnoreGaps]' passed (0.002 seconds).
+Test Suite 'StatsTests' passed at 2027-01-01 22:20:07.883.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.023 (0.064) seconds
+Test Suite 'AboMusicTests.xctest' passed at 2027-01-01 22:20:07.883.
+	 Executed 33 tests, with 0 failures (0 unexpected) in 24.455 (24.517) seconds
+Test Suite 'All tests' passed at 2027-01-01 22:20:07.884.
+	 Executed 33 tests, with 0 failures (0 unexpected) in 24.455 (24.522) seconds
+2027-01-01 22:20:29.048 xcodebuild[1605:8535] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+Test Case '-[AboMusicUITests.SmokeTests testControlCenterDoesNotShiftPlayer]' passed (36.954 seconds).
+2027-01-01 22:21:05.548 xcodebuild[1605:8535] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+Test Case '-[AboMusicUITests.SmokeTests testLibraryStatsAndSettings]' passed (20.207 seconds).
+2027-01-01 22:21:24.686 xcodebuild[1605:8535] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+    t =    35.21s                 Retrying failed scroll-to-visible with containing cell Cell
+2027-01-01 22:22:17.191 xcodebuild[1605:8535] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+2027-01-01 22:22:36.628 xcodebuild[1605:8535] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+Test Case '-[AboMusicUITests.SmokeTests testPlayerTimerEqualizerAndSettings]' passed (90.524 seconds).
+2027-01-01 22:22:55.227 xcodebuild[1605:8535] [MT] IDELaunchParametersSnapshot: debugger version lookup failed for path '<nil>': noURL
+Test Case '-[AboMusicUITests.SmokeTests testWalkThroughTabs]' passed (86.362 seconds).
+Test Suite 'SmokeTests' passed at 2027-01-01 22:24:20.488.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 234.047 (234.058) seconds
+Test Suite 'AboMusicUITests.xctest' passed at 2027-01-01 22:24:20.489.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 234.047 (234.059) seconds
+Test Suite 'All tests' passed at 2027-01-01 22:24:20.489.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 234.047 (234.061) seconds
